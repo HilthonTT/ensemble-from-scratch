@@ -155,25 +155,15 @@ impl DecisionTree {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // let dataset = vec![
-    //     (vec![1.0, 2.0], 0),
-    //     (vec![1.5, 1.5], 0),
-    //     (vec![2.0, 2.5], 1),
-    //     (vec![2.5, 1.0], 1),
-    // ];
-
-    // let tree = DecisionTree {
-    //     root: DecisionTree::build_tree(&dataset, 2, 0),
-    // };
-
-    // println!("Prediction: {:}", tree.predict(&[1.0, 2.0]));
-    // println!("Prediction: {:}", tree.predict(&[2.0, 2.5]));
-
     let hatchery = data::load("data/dragons")?;
+    println!("First egg: {:?}", hatchery.hatched[0]);
+
     let (train, test) = data::split(hatchery.hatched, &mut Rng::new(42));
-
-    train.iter().for_each(|(_, b)| println!("b: {}", b));
-    test.iter().for_each(|(_, b)| println!("b: {}", b));
-
+    println!(
+        "{} eggs to train on, {} to test on",
+        train.len(),
+        test.len()
+    );
+    println!("{} eggs to predict", hatchery.incubating.len());
     Ok(())
 }
