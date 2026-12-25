@@ -2,19 +2,24 @@
 
 A random forest and logistic regression in Rust, written from scratch with no dependencies. Together they predict whether a dragon egg will be `Thriving`, `Frail` or `Dormant`.
 
-![Demo of the watch view: trees grow split by split as rows of colored bars, while a chart shows the forest's accuracy rising from 70% to 81.5%. Then the last tree is shown as connected nodes, followed down to its leaves](assets/demo.gif)
+![Demo of the terminal app: trees grow split by split as rows of colored bars, while a chart shows the forest's accuracy rising to 81.5%. Then the last tree is shown as connected nodes, and test eggs are followed to the leaf that judges them](assets/demo.gif)
 
 ## Results
 
-The models learn from 1,200 eggs and are tested on 400 they have not seen.
+Average accuracy over 15 rounds of cross-validation, where every egg is predicted by models that have not seen it:
 
-| Test eggs | Model | Accuracy |
-| --- | --- | ---: |
-| Every score known | Forest alone | 81.5% |
-| Every score known | Forest + logistic regression | 81.5% |
-| Scores missing, like in real incubating eggs | Forest + logistic regression | 76.0% |
+| Model | Every score known | Scores missing |
+| --- | ---: | ---: |
+| Always answer Thriving | 47.2% | 47.2% |
+| Forest alone | 79.3% | 74.1% |
+| Logistic regression alone | 81.6% | 76.0% |
+| Both together | 81.4% | 75.8% |
 
-How the combined model does per outcome, with every score known:
+Scores are missing in most real incubating eggs. Adding the logistic regression clearly beats the forest alone, but it does just as well by itself: the difference is smaller than the luck of the split.
+
+When the model gives a share of 80 to 90%, it is right 90% of the time, so `SharePercent` is a little too careful there. Below 70% it is about right.
+
+What both together get right on one test of 400 eggs, with every score known:
 
 | Really | Called Thriving | Called Frail | Called Dormant |
 | --- | ---: | ---: | ---: |
@@ -27,13 +32,17 @@ How the combined model does per outcome, with every score known:
 You need Rust 1.85 or newer.
 
 ```sh
-cargo run            # print the results, save output/predictions.csv
-cargo run -- watch   # watch the forest grow (Linux or macOS terminal, 64x20 or larger)
+cargo run               # print the results, save output/predictions.csv
+cargo run -- evaluate   # compare the models with cross-validation, takes a moment
+cargo run -- watch      # open the terminal app (Linux or macOS, 80x24 or larger)
+cargo test              # run the tests
 ```
 
-In `watch`, each bar is a group of eggs in the color of its most common outcome, greyer when mixed. Eggs that answer yes to its question go to the bar below on the left, the rest to the right. Press `space` to pause, `←`/`→` to browse trees, `+`/`-` to change speed and `q` to quit.
+The app has three views. Switch with `tab` or `1` to `3`, press `?` for all keys and `q` to quit.
 
-Press `tab` to see the tree as connected nodes instead. Root and internal nodes show the question they split on, leaves show their prediction, and each has its egg count, Gini impurity and mix of outcomes. Follow the yes side with `←` and the no side with `→`, go back with `↑`, and switch trees with `n`/`p`.
+- **Map** shows the forest growing. Each bar is a group of eggs in the color of its most common outcome, greyer when mixed. Eggs that answer yes go to the bar below on the left, the rest to the right.
+- **Nodes** shows the tree as connected boxes: the question each node splits on, what each leaf predicts, the egg count, Gini impurity and mix of outcomes. Follow yes with `←` and no with `→`, and go back with `↑`.
+- **Egg** follows one test egg through a tree to its leaf, and shows how all 100 trees voted.
 
 ## How it works
 
