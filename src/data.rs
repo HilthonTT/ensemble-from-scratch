@@ -22,6 +22,23 @@ pub struct Hatchery {
     pub hatched: Vec<Row>,
     /// Each egg's ID, its stage, and its features.
     pub incubating: Vec<(String, usize, Vec<f64>)>,
+    /// Which courses each incubating egg is missing.
+    pub gaps: Vec<Vec<bool>>,
+    /// The average of each column over the hatched eggs.
+    pub averages: Vec<f64>,
+}
+
+pub fn prepare(features: &mut [f64], averages: &[f64]) -> usize {
+    let last_check = features[..CHECKS].iter().rposition(|v| !v.is_nan());
+    let checked = last_check.map_or(0, |last| last + 1);
+
+    for (value, average) in features.iter_mut().zip(averages) {
+        if value.is_nan() {
+            *value = *average
+        }
+    }
+
+    STAGES.into_iter().find(|&s| checked <= s).unwrap_or(CHECKS)
 }
 
 /// Keeps only the scores an egg has at this stage, plus its traits.
@@ -106,20 +123,14 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
             / hatched.len() as f64
     };
 
-    let mut incubating = Vec::new();
+    let averages: Vec<f64> = (0..columns.len()).map(average).collect();
 
+    let mut incubating = Vec::new();
+    let mut gaps = Vec::new();
     for row in &incubating_csv[1..] {
         let mut features = encode(&row[1..], find(&row[0])?)?;
-        let last_check = features[..CHECKS].iter().rposition(|v| !v.is_nan());
-        let checked = last_check.map_or(0, |last| last + 1);
-        let stage = STAGES.into_iter().find(|&s| checked <= s).unwrap_or(CHECKS);
-
-        // Averages now only fill the odd gap inside a stage.
-        for (column, value) in features.iter_mut().enumerate() {
-            if value.is_nan() {
-                *value = average(column);
-            }
-        }
+        gaps.push(features[..CHECKS].iter().map(|v| v.is_nan()).collect());
+        let stage = prepare(&mut features, &averages);
         incubating.push((row[0].clone(), stage, features));
     }
 
@@ -127,6 +138,8 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
         columns,
         hatched,
         incubating,
+        gaps,
+        averages,
     })
 }
 

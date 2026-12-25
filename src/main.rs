@@ -70,6 +70,29 @@ fn main() -> Result<(), Box<dyn Error>> {
         (stage, RandomForest::fit(&rows, TREES, &params, &mut rng))
     });
 
+    // Hide scores in the test eggs the way they are missing in the incubating eggs.
+    let right = test
+        .iter()
+        .zip(hatchery.gaps.iter().cycle())
+        .filter(|((features, label), gaps)| {
+            let mut features = features.clone();
+            for (value, missing) in features.iter_mut().zip(gaps.iter()) {
+                if *missing {
+                    *value = f64::NAN;
+                }
+            }
+
+            let stage = data::prepare(&mut features, &hatchery.averages);
+            let (_, forest) = forests.iter().find(|(s, _)| *s == stage).unwrap();
+            forest.predict(&data::at_stage(&features, stage)) == *label
+        })
+        .count();
+
+    println!(
+        "\nAccuracy with scores missing: {:.1}%",
+        100.0 * right as f64 / test.len() as f64
+    );
+
     let mut csv = String::from("EggID,Prediction,VotePercent\n");
     for (id, stage, features) in &hatchery.incubating {
         let (_, forest) = forests.iter().find(|(s, _)| s == stage).unwrap();
