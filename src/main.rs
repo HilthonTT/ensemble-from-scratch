@@ -44,10 +44,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name:<16}{:>10}{:>10}{:>10}", row[0], row[1], row[2]);
     }
 
-    for (name, row) in CLASSES.iter().zip(metrics::confusion(&test, predict)) {
-        println!("{name:<16}{:>10}{:>10}{:>10}", row[0], row[1], row[2]);
-    }
-
     let mut ranked: Vec<(&String, f64)> = hatchery
         .columns
         .iter()
