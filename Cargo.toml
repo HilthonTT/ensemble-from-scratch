@@ -3,4 +3,8 @@ name = "random-forest"
 version = "0.1.0"
 edition = "2024"
 
+# Training is about ten times slower without optimizations.
+[profile.dev]
+opt-level = 3
+
 [dependencies]
