@@ -4,7 +4,7 @@ use crate::{
     data::{CLASSES, Row},
     forest::RandomForest,
     metrics,
-    tree::{Counts, Node, majority},
+    tree::{Counts, Node, gini_impurity, majority},
 };
 use std::{
     error::Error,
@@ -22,11 +22,13 @@ const COLORS: [Color; CLASSES.len()] = [(0, 168, 136), (231, 102, 36), (51, 140,
 const MIXED: Color = (120, 120, 120);
 const INK: Color = (11, 11, 11);
 const NEWEST: Color = (239, 239, 239);
+const BORDER: Color = (130, 130, 130);
 
 /// Milliseconds between two frames, from slow to fast.
 const SPEEDS: [u64; 6] = [400, 200, 100, 50, 25, 12];
 const MIN_WIDTH: usize = 64;
-const KEYS: &str = "space pause   ←/→ browse trees   +/- speed   q quit";
+const MAP_KEYS: &str = "tab nodes   space pause   ←/→ trees   +/- speed   q quit";
+const NODE_KEYS: &str = "tab map   ← yes   → no   ↑ up   n/p trees   space pause   q quit";
 
 /// A node placed on screen: its level, and where its eggs sit in a row of all the tree's eggs.
 struct Placed {
@@ -41,6 +43,8 @@ struct Question {
     value: f64,
     /// Eggs that answer yes and go left.
     yes: usize,
+    /// Where the right child is in the list. The left child always comes right after its parent.
+    right: usize,
 }
 
 impl Placed {
@@ -80,9 +84,15 @@ fn place(node: &Node, depth: usize, start: usize, nodes: &mut Vec<Placed>) {
                     feature: *feature,
                     value: *value,
                     yes,
+                    right: 0, // known once the left side is placed
                 }),
             });
+            let parent = nodes.len() - 1;
             place(left, depth + 1, start, nodes);
+            let next = nodes.len();
+            if let Some(question) = &mut nodes[parent].question {
+                question.right = next;
+            }
             place(right, depth + 1, start + yes, nodes);
         }
     }
@@ -147,11 +157,12 @@ impl<'a> Replay<'a> {
 enum Key {
     Left,
     Right,
+    Up,
     Char(u8),
 }
 
 /// Splits what the terminal sent into keys. Special keys start with ESC [ or ESC O, and end
-/// with a letter or ~. Only the left and right arrows matter here.
+/// with a letter or ~. Only the left, right and up arrows matter here.
 fn parse_keys(mut bytes: &[u8]) -> Vec<Key> {
     let mut keys = Vec::new();
     while let Some((&first, rest)) = bytes.split_first() {
@@ -161,6 +172,7 @@ fn parse_keys(mut bytes: &[u8]) -> Vec<Key> {
         } else if let [b'[' | b'O', code @ ..] = rest {
             let end = code.iter().position(|byte| (0x40..=0x7e).contains(byte));
             match end.map(|end| code[end]) {
+                Some(b'A') => keys.push(Key::Up),
                 Some(b'C') => keys.push(Key::Right),
                 Some(b'D') => keys.push(Key::Left),
                 _ => {}
@@ -178,15 +190,21 @@ struct State {
     shown: usize,
     paused: bool,
     speed: usize,
+    /// Show the nodes as boxes instead of the map of bars.
+    show_nodes: bool,
+    /// The way from the root to the node at the top of the node view.
+    path: Vec<usize>,
 }
 
 impl State {
-    fn start(speed: usize) -> Self {
+    fn start(speed: usize, show_nodes: bool) -> Self {
         State {
             tree: 0,
             shown: 1,
             paused: false,
             speed,
+            show_nodes,
+            path: vec![0],
         }
     }
 
@@ -206,6 +224,7 @@ impl State {
         } else if !self.all_done(replay) {
             self.tree += 1;
             self.shown = 1;
+            self.path = vec![0];
         }
     }
 
@@ -214,18 +233,42 @@ impl State {
         self.tree = tree;
         self.shown = replay.trees[tree].len();
         self.paused = true;
+        self.path = vec![0];
+    }
+
+    /// Moves the node view down to the yes or no side, if that node has grown.
+    fn descend(&mut self, yes: bool, replay: &Replay) {
+        let node = self.path[self.path.len() - 1];
+        if let Some(question) = &replay.trees[self.tree][node].question {
+            let child = if yes { node + 1 } else { question.right };
+            if child < self.shown {
+                self.path.push(child);
+            }
+        }
+        self.paused = true;
     }
 
     /// Reacts to a key. Returns false to quit.
     fn press(&mut self, key: Key, replay: &Replay) -> bool {
         match key {
             Key::Char(b'q' | 3) => return false, // 3 is Ctrl+C
-            Key::Char(b' ') if self.all_done(replay) => *self = State::start(self.speed),
+            Key::Char(b' ') if self.all_done(replay) => {
+                *self = State::start(self.speed, self.show_nodes)
+            }
             Key::Char(b' ') => self.paused = !self.paused,
             Key::Char(b'+' | b'=') => self.speed = (self.speed + 1).min(SPEEDS.len() - 1),
             Key::Char(b'-') => self.speed = self.speed.saturating_sub(1),
-            Key::Right => self.browse((self.tree + 1).min(replay.trees.len() - 1), replay),
-            Key::Left => self.browse(self.tree.saturating_sub(1), replay),
+            Key::Char(b'\t') => self.show_nodes = !self.show_nodes,
+            Key::Left if self.show_nodes => self.descend(true, replay),
+            Key::Right if self.show_nodes => self.descend(false, replay),
+            Key::Up if self.show_nodes => {
+                self.path.truncate((self.path.len() - 1).max(1));
+                self.paused = true;
+            }
+            Key::Right | Key::Char(b'n') => {
+                self.browse((self.tree + 1).min(replay.trees.len() - 1), replay)
+            }
+            Key::Left | Key::Char(b'p') => self.browse(self.tree.saturating_sub(1), replay),
             _ => {}
         }
         true
@@ -358,6 +401,200 @@ fn draw_tree(replay: &Replay, state: &State, width: usize, lines_per_level: usiz
     grid.iter().map(|row| paint(row)).collect()
 }
 
+const BOX_HEIGHT: usize = 6;
+
+/// The answers that lead from the root to the node at the top. Drops the first ones if needed.
+fn describe_path(replay: &Replay, state: &State, width: usize) -> String {
+    let nodes = &replay.trees[state.tree];
+    let mut steps = Vec::new();
+    for pair in state.path.windows(2) {
+        if let Some(question) = &nodes[pair[0]].question {
+            let answer = if pair[1] == pair[0] + 1 { "≤" } else { ">" };
+            let name = &replay.columns[question.feature];
+            steps.push(format!("{name} {answer} {}", number(question.value)));
+        }
+    }
+    if steps.is_empty() {
+        return "At the root. Yes goes left, no goes right.".to_string();
+    }
+
+    let mut text = format!("Eggs with {}", steps.join(", "));
+    while text.chars().count() > width && steps.len() > 1 {
+        steps.remove(0);
+        text = format!("Eggs with … {}", steps.join(", "));
+    }
+    clip(&text, width)
+}
+
+fn write_text(row: &mut [Cell], from: usize, text: &str, color: Option<Color>) {
+    for (cell, symbol) in row[from..].iter_mut().zip(text.chars()) {
+        *cell = Cell {
+            symbol,
+            text: color,
+            fill: None,
+        };
+    }
+}
+
+/// Shortens text that does not fit, ending it with an ellipsis.
+fn shorten(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        text.to_string()
+    } else {
+        clip(text, width - 1) + "…"
+    }
+}
+
+/// Draws one node in a box: what kind it is, what it asks or predicts, and its eggs.
+fn draw_box(
+    grid: &mut [Vec<Cell>],
+    (left, top): (usize, usize),
+    width: usize,
+    node: &Placed,
+    columns: &[String],
+    newest: bool,
+) {
+    let class = majority(&node.counts);
+    let eggs = node.eggs();
+    let (first, second) = match &node.question {
+        Some(question) => (
+            columns[question.feature].clone(),
+            format!("≤ {}?", number(question.value)),
+        ),
+        None => (
+            format!("Predicts {}", CLASSES[class]),
+            format!(
+                "{:.0}% of its eggs",
+                100.0 * node.counts[class] as f64 / eggs as f64
+            ),
+        ),
+    };
+    // Each kind of node has its own border: corners, then the horizontal and vertical lines.
+    let (kind, border) = match (&node.question, node.depth) {
+        (None, _) => ("Leaf", ['╭', '╮', '╰', '╯', '─', '│']),
+        (_, 0) => ("Root", ['╔', '╗', '╚', '╝', '═', '║']),
+        _ => ("Internal node", ['┌', '┐', '└', '┘', '─', '│']),
+    };
+    let color = match &node.question {
+        _ if newest => NEWEST,
+        None => COLORS[class],
+        Some(_) => BORDER,
+    };
+
+    let inside = width - 2;
+    let line = |start: char, end: char| {
+        let middle: String = std::iter::repeat_n(border[4], inside).collect();
+        format!("{start}{middle}{end}")
+    };
+    write_text(
+        &mut grid[top],
+        left,
+        &line(border[0], border[1]),
+        Some(color),
+    );
+    let title = format!(" {} ", shorten(kind, inside - 4));
+    write_text(&mut grid[top], left + 2, &title, None);
+    let bottom = top + BOX_HEIGHT - 1;
+    write_text(
+        &mut grid[bottom],
+        left,
+        &line(border[2], border[3]),
+        Some(color),
+    );
+
+    let gini = format!("{eggs} eggs, gini {:.2}", gini_impurity(&node.counts));
+    let size = if gini.chars().count() <= inside {
+        gini
+    } else {
+        format!("{eggs} eggs")
+    };
+    for (i, text) in [first, second, size, String::new()].iter().enumerate() {
+        let row = &mut grid[top + 1 + i];
+        write_text(row, left, &border[5].to_string(), Some(color));
+        write_text(row, left + 1, &shorten(text, inside), None);
+        write_text(row, left + width - 1, &border[5].to_string(), Some(color));
+    }
+    // The last line shows how the eggs are divided over the classes.
+    for spot in 0..inside {
+        let class = class_at(&node.counts, spot, inside);
+        write_text(
+            &mut grid[bottom - 1],
+            left + 1 + spot,
+            "■",
+            Some(COLORS[class]),
+        );
+    }
+}
+
+/// The class at one spot of a bar that is divided by class share.
+fn class_at(counts: &Counts, spot: usize, width: usize) -> usize {
+    let total: usize = counts.iter().sum();
+    let egg = (2 * spot + 1) * total / (2 * width);
+    let mut seen = 0;
+    for (class, count) in counts.iter().enumerate() {
+        seen += count;
+        if egg < seen {
+            return class;
+        }
+    }
+    majority(counts)
+}
+
+/// The node at the end of the path, with the levels below it that fit on the screen.
+fn draw_nodes(replay: &Replay, state: &State, width: usize, height: usize) -> Vec<String> {
+    const MIN_BOX: usize = 16;
+    let nodes = &replay.trees[state.tree];
+    // Every level but the first needs one more line, for the branches.
+    let by_height = (height + 1) / (BOX_HEIGHT + 1);
+    let by_width = (width / MIN_BOX).ilog2() as usize + 1;
+    let levels = by_height.min(by_width);
+    let mut grid = vec![vec![EMPTY; width]; levels * (BOX_HEIGHT + 1) - 1];
+
+    let mut row = vec![Some(state.path[state.path.len() - 1])];
+    for level in 0..levels {
+        let top = level * (BOX_HEIGHT + 1);
+        let slot = width / row.len();
+        let middle = |i: usize| i * slot + slot / 2;
+        let box_width = (slot - 1).min(30);
+        let mut below = Vec::new();
+
+        for (i, node) in row.iter().enumerate() {
+            let Some(index) = node.filter(|&index| index < state.shown) else {
+                below.extend([None, None]);
+                continue;
+            };
+            let newest = index + 1 == state.shown && !state.tree_done(replay);
+            let corner = (middle(i) - box_width / 2, top);
+            draw_box(
+                &mut grid,
+                corner,
+                box_width,
+                &nodes[index],
+                replay.columns,
+                newest,
+            );
+
+            let Some(question) = &nodes[index].question else {
+                below.extend([None, None]);
+                continue;
+            };
+            below.extend([Some(index + 1), Some(question.right)]);
+            if level + 1 < levels {
+                let half = slot / 2;
+                let (yes, no) = (i * slot + half / 2, i * slot + half + half / 2);
+                let branches = &mut grid[top + BOX_HEIGHT];
+                let line: String = std::iter::repeat_n('─', no - yes - 1).collect();
+                write_text(branches, yes, &format!("┌{line}┐"), Some(BORDER));
+                write_text(branches, middle(i), "┴", Some(BORDER));
+                write_text(branches, (yes + middle(i)) / 2 - 1, "yes", None);
+                write_text(branches, (no + middle(i)) / 2, "no", None);
+            }
+        }
+        row = below;
+    }
+    grid.iter().map(|row| paint(row)).collect()
+}
+
 /// A line chart of the forest's accuracy after each finished tree, drawn with braille dots.
 fn draw_chart(replay: &Replay, finished: usize, width: usize, height: usize) -> Vec<String> {
     // Round the axis outwards to steps of 5%, over all trees, so it never moves.
@@ -444,12 +681,23 @@ fn draw(replay: &Replay, state: &State, (width, height): (usize, usize)) -> Vec<
         SPEEDS.len(),
     );
     let mut legend = String::new();
-    let names = CLASSES.iter().chain(&["mixed"]);
-    for (name, (r, g, b)) in names.zip(COLORS.into_iter().chain([MIXED])) {
-        legend += &format!("\x1b[38;2;{r};{g};{b}m■\x1b[0m {name}   ");
+    for (class, (r, g, b)) in CLASSES.iter().zip(COLORS) {
+        legend += &format!("\x1b[38;2;{r};{g};{b}m■\x1b[0m {class}   ");
     }
-    legend += &dim("wider = more eggs");
 
+    if state.show_nodes {
+        let mut lines = vec![bold(&clip(&title, width))];
+        lines.push(legend + &dim("gini 0 = not mixed"));
+        lines.push(dim(&describe_path(replay, state, width)));
+        // Everything but the boxes: three lines above and the keys below.
+        lines.extend(draw_nodes(replay, state, width, height - 4));
+        lines.push(dim(&clip(NODE_KEYS, width)));
+        return lines;
+    }
+
+    let (r, g, b) = MIXED;
+    legend += &format!("\x1b[38;2;{r};{g};{b}m■\x1b[0m mixed   ");
+    legend += &dim("wider = more eggs");
     let guide = "Bar = group of eggs, white = newest. Yes goes left, no right.";
     let mut lines = vec![bold(&clip(&title, width)), legend, dim(guide)];
     lines.extend(draw_tree(replay, state, width, lines_per_level));
@@ -489,7 +737,7 @@ fn draw(replay: &Replay, state: &State, (width, height): (usize, usize)) -> Vec<
     };
     lines.push(bold(&clip(&forest, width)));
     lines.extend(draw_chart(replay, finished, width, plot_height));
-    lines.push(dim(&clip(KEYS, width)));
+    lines.push(dim(&clip(MAP_KEYS, width)));
     lines
 }
 
@@ -548,7 +796,7 @@ pub fn watch(
         return Err("watch needs a terminal".into());
     }
     let replay = Replay::new(forest, columns, test);
-    let mut state = State::start(2);
+    let mut state = State::start(2, false);
 
     let _screen = Screen::open()?;
     let (sender, keys) = mpsc::channel();
@@ -582,8 +830,14 @@ pub fn watch(
         if lines != drawn {
             // Clear each line before writing it: clearing after a full line would eat its last
             // column. The ?2026 codes ask the terminal to show the frame all at once.
+            // A shorter frame, such as after switching views, needs an empty screen.
+            let clear = if lines.len() < drawn.len() {
+                "\x1b[2J"
+            } else {
+                ""
+            };
             let frame = format!(
-                "\x1b[?2026h\x1b[H\x1b[K{}\x1b[?2026l",
+                "\x1b[?2026h{clear}\x1b[H\x1b[K{}\x1b[?2026l",
                 lines.join("\r\n\x1b[K")
             );
             let mut out = io::stdout().lock();
@@ -618,5 +872,29 @@ mod tests {
         assert_eq!(parse_keys(b"\x1b[C\x1bOD"), [Key::Right, Key::Left]);
         assert_eq!(parse_keys(b"C"), [Key::Char(b'C')]);
         assert_eq!(parse_keys(b"\x1b[5~q"), [Key::Char(b'q')]);
+    }
+
+    #[test]
+    fn children_are_found_from_their_parent() {
+        let leaf = |thriving| {
+            Box::new(Node::Leaf {
+                counts: [thriving, 0, 0],
+            })
+        };
+        let split = |counts, left, right| Node::Internal {
+            counts,
+            feature: 0,
+            value: 1.0,
+            left,
+            right,
+        };
+        let inner = Box::new(split([5, 0, 0], leaf(2), leaf(3)));
+        let mut nodes = Vec::new();
+        place(&split([9, 0, 0], inner, leaf(4)), 0, 0, &mut nodes);
+
+        let right = |i: usize| nodes[i].question.as_ref().map(|question| question.right);
+        assert_eq!(nodes[right(0).unwrap()].counts, [4, 0, 0]);
+        assert_eq!(nodes[right(1).unwrap()].counts, [3, 0, 0]);
+        assert!(right(2).is_none());
     }
 }

@@ -84,7 +84,7 @@ pub fn majority(counts: &Counts) -> usize {
 }
 
 /// 0.0 when all eggs share one class, higher when they are mixed.
-fn gini_impurity(counts: &Counts) -> f64 {
+pub fn gini_impurity(counts: &Counts) -> f64 {
     let total: usize = counts.iter().sum();
     let share = |count: usize| count as f64 / total as f64;
 

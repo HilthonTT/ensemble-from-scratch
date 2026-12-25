@@ -33,6 +33,8 @@ cargo run -- watch   # watch the forest grow (Linux or macOS terminal, 64x20 or 
 
 In `watch`, each bar is a group of eggs in the color of its most common outcome, greyer when mixed. Eggs that answer yes to its question go to the bar below on the left, the rest to the right. Press `space` to pause, `←`/`→` to browse trees, `+`/`-` to change speed and `q` to quit.
 
+Press `tab` to see the tree as connected nodes instead. Root and internal nodes show the question they split on, leaves show their prediction, and each has its egg count, Gini impurity and mix of outcomes. Follow the yes side with `←` and the no side with `→`, go back with `↑`, and switch trees with `n`/`p`.
+
 ## How it works
 
 1. Each of the 100 trees gets its own random sample of the eggs.
