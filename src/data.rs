@@ -46,17 +46,39 @@ pub fn at_stage(features: &[f64], stage: usize) -> Vec<f64> {
     [&features[..stage], &features[CHECKS..]].concat()
 }
 
-/// Splits a CSV file into rows of cells. The first row is the header.
+/// Reads a CSV file into rows of cells. The first row is the header.
 fn read_csv(path: &str) -> Result<Vec<Vec<String>>, Box<dyn Error>> {
     let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    Ok(text
-        .lines()
-        .map(|line| {
-            line.split(',')
-                .map(|cell| cell.trim().to_string())
-                .collect()
-        })
-        .collect())
+    Ok(parse_csv(&text).map_err(|e| format!("{path}, {e}"))?)
+}
+
+/// Skips blank lines. Every other line needs as many cells as the header.
+fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, String> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let row: Vec<String> = line
+            .split(',')
+            .map(|cell| cell.trim().to_string())
+            .collect();
+        let expected = rows.first().map_or(row.len(), Vec::len);
+        if row.len() != expected {
+            let found = row.len();
+            return Err(format!(
+                "line {}: {found} cells instead of {expected}",
+                i + 1
+            ));
+        }
+        rows.push(row);
+    }
+
+    if rows.len() < 2 {
+        return Err("no eggs in this file".to_string());
+    }
+    Ok(rows)
 }
 
 fn position(options: &[&str], cell: &str) -> Result<usize, String> {
@@ -111,6 +133,9 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
     let mut hatched = Vec::new();
     for row in &hatched_csv[1..] {
         let features = encode(&row[1..last], find(&row[0])?)?;
+        if features.iter().any(|value| value.is_nan()) {
+            return Err(format!("hatched egg {} is missing a score", row[0]).into());
+        }
         hatched.push((features, position(&CLASSES, &row[last])?));
     }
 
@@ -148,4 +173,18 @@ pub fn split(mut rows: Vec<Row>, rng: &mut Rng) -> (Vec<Row>, Vec<Row>) {
     rng.shuffle(&mut rows);
     let test = rows.split_off(rows.len() * 3 / 4);
     (rows, test)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_skips_blank_lines_and_reports_short_ones() {
+        assert_eq!(parse_csv("a,b\n1,2\n\n").unwrap().len(), 2);
+        assert_eq!(
+            parse_csv("a,b\n1,2\n3").unwrap_err(),
+            "line 3: 1 cells instead of 2"
+        );
+    }
 }

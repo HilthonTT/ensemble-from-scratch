@@ -14,6 +14,12 @@ use tree::Params;
 const TREES: usize = 100;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let watch = match env::args().nth(1).as_deref() {
+        None => false,
+        Some("watch") => true,
+        Some(other) => return Err(format!("unknown command '{other}', try 'watch'").into()),
+    };
+
     let hatchery = data::load("data/dragons")?;
     let (train, test) = data::split(hatchery.hatched, &mut Rng::new(42));
 
@@ -25,7 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut rng = Rng::new(7);
     let forest = RandomForest::fit(&train, TREES, &params, &mut rng);
 
-    if env::args().nth(1).as_deref() == Some("watch") {
+    if watch {
         return tui::watch(&forest, &hatchery.columns, &test);
     }
 
