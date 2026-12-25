@@ -6,6 +6,12 @@ pub type Row = (Vec<f64>, usize);
 
 pub const CLASSES: [&str; 3] = ["Thriving", "Frail", "Dormant"];
 
+/// The first 16 features are checkup scores, the rest are traits.
+pub const CHECKS: usize = 16;
+
+/// Checkups come in rounds of four. Most incubating eggs still miss the later rounds.
+pub const STAGES: [usize; 4] = [4, 8, 12, CHECKS];
+
 // Text values become their position in these lists.
 const SHELL_PATTERNS: [&str; 4] = ["Smooth", "Ridged", "Speckled", "Cracked"];
 const NEST_BONDS: [&str; 4] = ["None", "Loose", "Close", "Imprinted"];
@@ -14,7 +20,13 @@ const YOLK_GLOWS: [&str; 4] = ["Golden", "Teal", "Rose", "Pale"];
 pub struct Hatchery {
     pub columns: Vec<String>,
     pub hatched: Vec<Row>,
-    pub incubating: Vec<(String, Vec<f64>)>,
+    /// Each egg's ID, its stage, and its features.
+    pub incubating: Vec<(String, usize, Vec<f64>)>,
+}
+
+/// Keeps only the scores an egg has at this stage, plus its traits.
+pub fn at_stage(features: &[f64], stage: usize) -> Vec<f64> {
+    [&features[..stage], &features[CHECKS..]].concat()
 }
 
 /// Splits a CSV file into rows of cells. The first row is the header.
@@ -95,20 +107,26 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
     };
 
     let mut incubating = Vec::new();
+
     for row in &incubating_csv[1..] {
         let mut features = encode(&row[1..], find(&row[0])?)?;
+        let last_check = features[..CHECKS].iter().rposition(|v| !v.is_nan());
+        let checked = last_check.map_or(0, |last| last + 1);
+        let stage = STAGES.into_iter().find(|&s| checked <= s).unwrap_or(CHECKS);
+
+        // Averages now only fill the odd gap inside a stage.
         for (column, value) in features.iter_mut().enumerate() {
             if value.is_nan() {
                 *value = average(column);
             }
         }
-        incubating.push((row[0].clone(), features));
+        incubating.push((row[0].clone(), stage, features));
     }
 
     Ok(Hatchery {
         columns,
         hatched,
-        incubating: incubating,
+        incubating,
     })
 }
 

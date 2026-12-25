@@ -61,12 +61,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name:<20}{:>5.1} points", 100.0 * lost);
     }
 
+    // One forest per stage, trained only on the scores those eggs have.
+    let forests = data::STAGES.map(|stage| {
+        let rows: Vec<data::Row> = train
+            .iter()
+            .map(|(features, label)| (data::at_stage(features, stage), *label))
+            .collect();
+        (stage, RandomForest::fit(&rows, TREES, &params, &mut rng))
+    });
+
     let mut csv = String::from("EggID,Prediction,VotePercent\n");
-    for (id, features) in &hatchery.incubating {
-        let class = forest.predict(features);
-        let share = 100 * forest.votes(features)[class] / TREES;
+    for (id, stage, features) in &hatchery.incubating {
+        let (_, forest) = forests.iter().find(|(s, _)| s == stage).unwrap();
+        let features = data::at_stage(features, *stage);
+        let class = forest.predict(&features);
+        let share = 100 * forest.votes(&features)[class] / TREES;
         csv += &format!("{id},{},{share}\n", CLASSES[class]);
     }
+
     fs::create_dir_all("output")?;
     fs::write("output/predictions.csv", csv)?;
     println!(
