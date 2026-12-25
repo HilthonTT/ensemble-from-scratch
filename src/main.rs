@@ -3,7 +3,6 @@ mod metrics;
 mod rng;
 mod tree;
 
-use metrics::accuracy;
 use rng::Rng;
 use std::error::Error;
 use tree::{DecisionTree, Params};
