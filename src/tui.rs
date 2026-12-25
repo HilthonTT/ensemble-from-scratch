@@ -143,6 +143,34 @@ impl<'a> Replay<'a> {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Key {
+    Left,
+    Right,
+    Char(u8),
+}
+
+/// Splits what the terminal sent into keys. Special keys start with ESC [ or ESC O, and end
+/// with a letter or ~. Only the left and right arrows matter here.
+fn parse_keys(mut bytes: &[u8]) -> Vec<Key> {
+    let mut keys = Vec::new();
+    while let Some((&first, rest)) = bytes.split_first() {
+        bytes = rest;
+        if first != 0x1b {
+            keys.push(Key::Char(first));
+        } else if let [b'[' | b'O', code @ ..] = rest {
+            let end = code.iter().position(|byte| (0x40..=0x7e).contains(byte));
+            match end.map(|end| code[end]) {
+                Some(b'C') => keys.push(Key::Right),
+                Some(b'D') => keys.push(Key::Left),
+                _ => {}
+            }
+            bytes = &code[end.map_or(code.len(), |end| end + 1)..];
+        }
+    }
+    keys
+}
+
 /// Where the replay is now.
 struct State {
     tree: usize,
@@ -189,16 +217,15 @@ impl State {
     }
 
     /// Reacts to a key. Returns false to quit.
-    fn press(&mut self, key: u8, replay: &Replay) -> bool {
+    fn press(&mut self, key: Key, replay: &Replay) -> bool {
         match key {
-            b'q' | 3 => return false, // 3 is Ctrl+C
-            b' ' if self.all_done(replay) => *self = State::start(self.speed),
-            b' ' => self.paused = !self.paused,
-            b'+' | b'=' => self.speed = (self.speed + 1).min(SPEEDS.len() - 1),
-            b'-' => self.speed = self.speed.saturating_sub(1),
-            // Arrow keys arrive as ESC [ C and ESC [ D.
-            b'C' => self.browse((self.tree + 1).min(replay.trees.len() - 1), replay),
-            b'D' => self.browse(self.tree.saturating_sub(1), replay),
+            Key::Char(b'q' | 3) => return false, // 3 is Ctrl+C
+            Key::Char(b' ') if self.all_done(replay) => *self = State::start(self.speed),
+            Key::Char(b' ') => self.paused = !self.paused,
+            Key::Char(b'+' | b'=') => self.speed = (self.speed + 1).min(SPEEDS.len() - 1),
+            Key::Char(b'-') => self.speed = self.speed.saturating_sub(1),
+            Key::Right => self.browse((self.tree + 1).min(replay.trees.len() - 1), replay),
+            Key::Left => self.browse(self.tree.saturating_sub(1), replay),
             _ => {}
         }
         true
@@ -526,9 +553,12 @@ pub fn watch(
     let _screen = Screen::open()?;
     let (sender, keys) = mpsc::channel();
     thread::spawn(move || {
-        for key in io::stdin().bytes().map_while(Result::ok) {
-            if sender.send(key).is_err() {
-                break;
+        let mut buffer = [0; 64];
+        while let Ok(length @ 1..) = io::stdin().read(&mut buffer) {
+            for key in parse_keys(&buffer[..length]) {
+                if sender.send(key).is_err() {
+                    return;
+                }
             }
         }
     });
@@ -576,5 +606,17 @@ pub fn watch(
             }
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_real_arrow_keys_are_arrows() {
+        assert_eq!(parse_keys(b"\x1b[C\x1bOD"), [Key::Right, Key::Left]);
+        assert_eq!(parse_keys(b"C"), [Key::Char(b'C')]);
+        assert_eq!(parse_keys(b"\x1b[5~q"), [Key::Char(b'q')]);
     }
 }
