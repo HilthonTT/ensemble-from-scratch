@@ -1,0 +1,120 @@
+use crate::rng::Rng;
+use std::{collections::HashMap, error::Error, fmt::format, fs};
+
+/// One egg: its numbers, and the index of its outcome in CLASSES.
+pub type Row = (Vec<f64>, usize);
+
+pub const CLASSES: [&str; 3] = ["Thriving", "Frail", "Dormant"];
+
+// Text values become their position in these lists.
+const SHELL_PATTERNS: [&str; 4] = ["Smooth", "Ridged", "Speckled", "Cracked"];
+const NEST_BONDS: [&str; 4] = ["None", "Loose", "Close", "Imprinted"];
+const YOLK_GLOWS: [&str; 4] = ["Golden", "Teal", "Rose", "Pale"];
+
+pub struct Hatchery {
+    pub columns: Vec<String>,
+    pub hatched: Vec<Row>,
+    pub incubating: Vec<(String, Vec<f64>)>,
+}
+
+/// Splits a CSV file into rows of cells. The first row is the header.
+fn read_csv(path: &str) -> Result<Vec<Vec<String>>, Box<dyn Error>> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    Ok(text
+        .lines()
+        .map(|line| {
+            line.split(',')
+                .map(|cell| cell.trim().to_string())
+                .collect()
+        })
+        .collect())
+}
+
+fn position(options: &[&str], cell: &str) -> Result<usize, String> {
+    options
+        .iter()
+        .position(|option| *option == cell)
+        .ok_or_else(|| format!("'{cell}' is not one of the {options:?}"))
+}
+
+/// Turns the checkup scores and traits of one egg into numbers.
+fn encode(checks: &[String], traits: &[String]) -> Result<Vec<f64>, Box<dyn Error>> {
+    let mut features = Vec::new();
+
+    for cell in checks {
+        features.push(if cell == "NC" {
+            f64::NAN
+        } else {
+            cell.parse()?
+        });
+    }
+
+    features.push(position(&SHELL_PATTERNS, &traits[0])? as f64);
+    features.push(position(&NEST_BONDS, &traits[1])? as f64);
+    features.push(traits[2].trim_end_matches(" emb/h").parse()?);
+    features.push(traits[3].parse()?);
+    features.push(position(&YOLK_GLOWS, &traits[4])? as f64);
+
+    Ok(features)
+}
+
+pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
+    let hatched_csv = read_csv(&format!("{dir}/HatchedEggs.csv"))?;
+    let incubating_csv = read_csv(&format!("{dir}/IncubatingEggs.csv"))?;
+    let info_csv = read_csv(&format!("{dir}/EggInfo.csv"))?;
+
+    // look up an egg's trait by its ID.
+    let traits: HashMap<&str, &[String]> = info_csv
+        .iter()
+        .map(|row| (row[0].as_str(), &row[1..]))
+        .collect();
+
+    let find = |id: &str| {
+        traits
+            .get(id)
+            .copied()
+            .ok_or(format!("no traits for egg {id}"))
+    };
+
+    let last = hatched_csv[0].len() - 1; // the outcome column 
+    let columns = [&hatched_csv[0][1..last], &info_csv[0][1..]].concat();
+
+    let mut hatched = Vec::new();
+    for row in &hatched_csv[1..] {
+        let features = encode(&row[1..last], find(&row[0])?)?;
+        hatched.push((features, position(&CLASSES, &row[last])?));
+    }
+
+    // An egg with unchecked scores gets the average of the hatched eggs instead.
+    let average = |column: usize| {
+        hatched
+            .iter()
+            .map(|(features, _)| features[column])
+            .sum::<f64>()
+            / hatched.len() as f64
+    };
+
+    let mut incubating = Vec::new();
+    for row in &incubating_csv[1..] {
+        let mut features = encode(&row[1..], find(&row[0])?)?;
+        for (column, value) in features.iter_mut().enumerate() {
+            if value.is_nan() {
+                *value = average(column);
+            }
+        }
+        incubating.push((row[0].clone(), features));
+    }
+
+    Ok(Hatchery {
+        columns,
+        hatched,
+        incubating: incubating,
+    })
+}
+
+/// Shuffles the rows, then keeps a quarter of them aside for testing.
+pub fn split(mut rows: Vec<Row>, rng: &mut Rng) -> (Vec<Row>, Vec<Row>) {
+    rng.shuffle(&mut rows);
+    let test = rows.split_off(rows.len() * 3 / 4);
+    (rows, test)
+}

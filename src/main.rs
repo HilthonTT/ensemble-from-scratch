@@ -1,6 +1,9 @@
+mod data;
 mod rng;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, error::Error};
+
+use crate::rng::Rng;
 
 #[derive(Debug, Clone)]
 enum Node {
@@ -151,18 +154,26 @@ impl DecisionTree {
     }
 }
 
-fn main() {
-    let dataset = vec![
-        (vec![1.0, 2.0], 0),
-        (vec![1.5, 1.5], 0),
-        (vec![2.0, 2.5], 1),
-        (vec![2.5, 1.0], 1),
-    ];
+fn main() -> Result<(), Box<dyn Error>> {
+    // let dataset = vec![
+    //     (vec![1.0, 2.0], 0),
+    //     (vec![1.5, 1.5], 0),
+    //     (vec![2.0, 2.5], 1),
+    //     (vec![2.5, 1.0], 1),
+    // ];
 
-    let tree = DecisionTree {
-        root: DecisionTree::build_tree(&dataset, 2, 0),
-    };
+    // let tree = DecisionTree {
+    //     root: DecisionTree::build_tree(&dataset, 2, 0),
+    // };
 
-    println!("Prediction: {:}", tree.predict(&[1.0, 2.0]));
-    println!("Prediction: {:}", tree.predict(&[2.0, 2.5]));
+    // println!("Prediction: {:}", tree.predict(&[1.0, 2.0]));
+    // println!("Prediction: {:}", tree.predict(&[2.0, 2.5]));
+
+    let hatchery = data::load("data/dragons")?;
+    let (train, test) = data::split(hatchery.hatched, &mut Rng::new(42));
+
+    train.iter().for_each(|(_, b)| println!("b: {}", b));
+    test.iter().for_each(|(_, b)| println!("b: {}", b));
+
+    Ok(())
 }
