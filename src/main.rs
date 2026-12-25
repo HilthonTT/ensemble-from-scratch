@@ -1,3 +1,5 @@
+mod rng;
+
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -148,6 +150,7 @@ impl DecisionTree {
         }
     }
 }
+
 fn main() {
     let dataset = vec![
         (vec![1.0, 2.0], 0),
