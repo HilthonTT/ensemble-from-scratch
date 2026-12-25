@@ -2,7 +2,7 @@
 
 A random forest and logistic regression in Rust, written from scratch with no dependencies. Together they predict whether a dragon egg will be `Thriving`, `Frail` or `Dormant`.
 
-![Demo of the watch view: trees grow split by split as rows of colored bars, while a chart shows the forest's accuracy rising from 70% to 81.5%](assets/demo.gif)
+![Demo of the watch view: trees grow split by split as rows of colored bars, while a chart shows the forest's accuracy rising from 70% to 81.5%. Then the last tree is shown as connected nodes, followed down to its leaves](assets/demo.gif)
 
 ## Results
 
