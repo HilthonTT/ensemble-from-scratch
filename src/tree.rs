@@ -15,21 +15,24 @@ pub struct Params {
 }
 
 #[derive(Debug, Clone)]
-enum Node {
+pub enum Node {
     Internal {
+        /// The training eggs that reached this node.
+        counts: Counts,
         feature: usize,
         value: f64,
         left: Box<Node>,
         right: Box<Node>,
     },
     Leaf {
+        counts: Counts,
         label: usize,
     },
 }
 
 #[derive(Debug, Clone)]
 pub struct DecisionTree {
-    root: Node,
+    pub root: Node,
 }
 
 impl DecisionTree {
@@ -44,12 +47,13 @@ impl DecisionTree {
         let mut node = &self.root;
         loop {
             match node {
-                Node::Leaf { label } => return *label,
+                Node::Leaf { label, .. } => return *label,
                 Node::Internal {
                     feature,
                     value,
                     left,
                     right,
+                    ..
                 } => {
                     node = if features[*feature] <= *value {
                         left
@@ -138,18 +142,20 @@ fn build_tree(
     depth: usize,
     rng: &mut Rng,
 ) -> Node {
-    let label = majority(&count_classes(rows, sample));
+    let counts = count_classes(rows, sample);
+    let label = majority(&counts);
     if depth >= params.max_depth {
-        return Node::Leaf { label };
+        return Node::Leaf { counts, label };
     }
     let Some((feature, value)) = best_split(rows, sample, params, rng) else {
-        return Node::Leaf { label };
+        return Node::Leaf { counts, label };
     };
 
     let (left, right): (Vec<usize>, Vec<usize>) =
         sample.iter().partition(|&&i| rows[i].0[feature] <= value);
 
     Node::Internal {
+        counts,
         feature,
         value,
         left: Box::new(build_tree(rows, &left, params, depth + 1, rng)),

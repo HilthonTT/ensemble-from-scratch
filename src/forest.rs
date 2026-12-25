@@ -5,7 +5,7 @@ use crate::{
 };
 
 pub struct RandomForest {
-    trees: Vec<DecisionTree>,
+    pub trees: Vec<DecisionTree>,
 }
 
 impl RandomForest {

@@ -3,11 +3,12 @@ mod forest;
 mod metrics;
 mod rng;
 mod tree;
+mod tui;
 
 use data::CLASSES;
 use forest::RandomForest;
 use rng::Rng;
-use std::{error::Error, fs};
+use std::{env, error::Error, fs};
 use tree::Params;
 
 const TREES: usize = 100;
@@ -23,6 +24,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut rng = Rng::new(7);
     let forest = RandomForest::fit(&train, TREES, &params, &mut rng);
+
+    if env::args().nth(1).as_deref() == Some("watch") {
+        return tui::watch(&forest, &hatchery.columns, &test);
+    }
+
     let predict = |features: &[f64]| forest.predict(features);
 
     println!(
