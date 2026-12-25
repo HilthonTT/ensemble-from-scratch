@@ -110,3 +110,38 @@ fn expand(features: &[f64]) -> Vec<f64> {
     }
     columns
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::data::most_likely;
+
+    /// One score, then the five traits. Only the score and the shell pattern vary.
+    fn egg(score: usize, shell: usize) -> Vec<f64> {
+        vec![score as f64, shell as f64, 0.0, 0.0, 0.0, 0.0]
+    }
+
+    #[test]
+    fn learns_that_a_high_score_matters() {
+        let rows: Vec<Row> = (1..=10)
+            .map(|score| (egg(score, score % 4), usize::from(score > 5)))
+            .collect();
+        let model = LogisticRegression::fit(&rows);
+
+        assert_eq!(most_likely(&model.shares(&egg(1, 1))), 0);
+        assert_eq!(most_likely(&model.shares(&egg(10, 1))), 1);
+        let total: f64 = model.shares(&egg(5, 0)).iter().sum();
+        assert!((total - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn shell_patterns_have_no_order() {
+        // Patterns 0 and 2 against 1 and 3: impossible to learn from the number itself.
+        let rows: Vec<Row> = (0..40).map(|i| (egg(5, i % 4), i % 2)).collect();
+        let model = LogisticRegression::fit(&rows);
+        for shell in 0..4 {
+            assert_eq!(most_likely(&model.shares(&egg(5, shell))), shell % 2);
+        }
+    }
+}

@@ -165,3 +165,49 @@ fn build_tree(
         right: Box::new(build_tree(rows, &right, params, depth + 1, rng)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first column says nothing, the second one decides the class.
+    fn rows() -> Vec<Row> {
+        (0..20)
+            .map(|i| (vec![1.0, i as f64], usize::from(i >= 12)))
+            .collect()
+    }
+
+    fn fit(max_depth: usize, min_leaf: usize) -> DecisionTree {
+        let params = Params {
+            max_depth,
+            min_leaf,
+            max_features: 2,
+        };
+        let sample: Vec<usize> = (0..20).collect();
+        DecisionTree::fit(&rows(), &sample, &params, &mut Rng::new(1))
+    }
+
+    #[test]
+    fn splits_where_the_class_changes() {
+        let tree = fit(3, 1);
+        let Node::Internal { feature, value, .. } = tree.root else {
+            panic!("the root should be split");
+        };
+        assert_eq!((feature, value), (1, 11.5));
+        for (features, label) in rows() {
+            assert_eq!(tree.predict(&features), label);
+        }
+    }
+
+    #[test]
+    fn stops_at_the_limits() {
+        assert!(matches!(fit(0, 1).root, Node::Leaf { counts: [12, 8, 0] }));
+        assert!(matches!(fit(3, 11).root, Node::Leaf { .. }));
+    }
+
+    #[test]
+    fn gini_measures_how_mixed_a_group_is() {
+        assert_eq!(gini_impurity(&[7, 0, 0]), 0.0);
+        assert_eq!(gini_impurity(&[5, 5, 0]), 0.5);
+    }
+}

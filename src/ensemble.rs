@@ -64,3 +64,37 @@ impl Ensemble {
         data::most_likely(&self.shares(features))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handles_missing_scores() {
+        // Every score and trait is the same number, and high eggs are of class 1.
+        let rows: Vec<Row> = (0..40)
+            .map(|i| {
+                (
+                    vec![(i % 4) as f64; data::CHECKS + 5],
+                    usize::from(i % 4 > 1),
+                )
+            })
+            .collect();
+        let params = Params {
+            max_depth: 3,
+            min_leaf: 1,
+            max_features: 5,
+        };
+        let model = Ensemble::fit(&rows, 10, &params, &mut Rng::new(1));
+
+        for scores in [0, 4, 7, data::CHECKS] {
+            for (value, class) in [(0.0, 0), (3.0, 1)] {
+                let mut egg = vec![value; data::CHECKS + 5];
+                egg[scores..data::CHECKS].fill(f64::NAN);
+                assert_eq!(model.predict(&egg), class);
+                let total: f64 = model.shares(&egg).iter().sum();
+                assert!((total - 1.0).abs() < 1e-9);
+            }
+        }
+    }
+}

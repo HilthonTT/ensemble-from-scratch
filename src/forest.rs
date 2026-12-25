@@ -51,3 +51,27 @@ impl RandomForest {
         majority(&self.votes(features))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn learns_a_simple_rule_and_counts_every_vote() {
+        let rows: Vec<Row> = (0..40)
+            .map(|i| (vec![i as f64, (i % 3) as f64], usize::from(i >= 20)))
+            .collect();
+        let params = Params {
+            max_depth: 3,
+            min_leaf: 1,
+            max_features: 2,
+        };
+        let forest = RandomForest::fit(&rows, 25, &params, &mut Rng::new(1));
+
+        assert_eq!(forest.predict(&[3.0, 0.0]), 0);
+        assert_eq!(forest.predict(&[36.0, 0.0]), 1);
+        assert_eq!(forest.votes(&[20.0, 1.0]).iter().sum::<usize>(), 25);
+        let total: f64 = forest.shares(&[20.0, 1.0]).iter().sum();
+        assert!((total - 1.0).abs() < 1e-9);
+    }
+}
