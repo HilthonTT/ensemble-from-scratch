@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "random-forest"
+name = "ensemble-from-scratch"
 version = "0.1.0"
