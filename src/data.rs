@@ -1,5 +1,5 @@
 use crate::rng::Rng;
-use std::{collections::HashMap, error::Error, fmt::format, fs};
+use std::{collections::HashMap, error::Error, fs};
 
 /// One egg: its numbers, and the index of its outcome in CLASSES.
 pub type Row = (Vec<f64>, usize);
