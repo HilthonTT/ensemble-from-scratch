@@ -1,5 +1,6 @@
 mod data;
 mod ensemble;
+mod evaluate;
 mod forest;
 mod logistic;
 mod metrics;
@@ -17,24 +18,27 @@ use tree::Params;
 const TREES: usize = 100;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let watch = match env::args().nth(1).as_deref() {
-        None => false,
-        Some("watch") => true,
-        Some(other) => return Err(format!("unknown command '{other}', try 'watch'").into()),
-    };
+    let command = env::args().nth(1).unwrap_or_default();
+    if !["", "watch", "evaluate"].contains(&command.as_str()) {
+        return Err(format!("unknown command '{command}', try 'watch' or 'evaluate'").into());
+    }
 
     let hatchery = data::load("data/dragons")?;
-    let (train, test) = data::split(hatchery.hatched.clone(), &mut Rng::new(42));
-
     let params = Params {
         max_depth: 8,
         min_leaf: 3,
         max_features: 5,
     };
+    if command == "evaluate" {
+        evaluate::run(&hatchery, TREES, &params);
+        return Ok(());
+    }
+
+    let (train, test) = data::split(hatchery.hatched.clone(), &mut Rng::new(42));
     let mut rng = Rng::new(7);
     let forest = RandomForest::fit(&train, TREES, &params, &mut rng);
 
-    if watch {
+    if command == "watch" {
         return tui::watch(&forest, &hatchery.columns, &test);
     }
 

@@ -40,21 +40,27 @@ impl Ensemble {
         }
     }
 
-    /// How likely each class is. Missing scores may be NaN.
-    pub fn shares(&self, features: &[f64]) -> Shares {
+    /// What the forest and the logistic regression each say. Missing scores may be NaN.
+    pub fn opinions(&self, features: &[f64]) -> [Shares; 2] {
         let mut features = features.to_vec();
         let checks = data::prepare(&mut features, &self.averages);
         let features = data::at_stage(&features, checks);
 
         let stage = self.stages.iter().find(|stage| stage.checks == checks);
         let stage = stage.expect("every stage has its models");
-        let forest = stage.forest.shares(&features);
-        let logistic = stage.logistic.shares(&features);
+        [
+            stage.forest.shares(&features),
+            stage.logistic.shares(&features),
+        ]
+    }
+
+    /// How likely each class is, with an equal say for both models.
+    pub fn shares(&self, features: &[f64]) -> Shares {
+        let [forest, logistic] = self.opinions(features);
         std::array::from_fn(|class| (forest[class] + logistic[class]) / 2.0)
     }
 
     pub fn predict(&self, features: &[f64]) -> usize {
-        let shares = self.shares(features);
-        (1..shares.len()).fold(0, |best, c| if shares[c] > shares[best] { c } else { best })
+        data::most_likely(&self.shares(features))
     }
 }

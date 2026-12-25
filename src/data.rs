@@ -9,6 +9,11 @@ pub const CLASSES: [&str; 3] = ["Thriving", "Frail", "Dormant"];
 /// How likely each class is. The shares add up to 1.
 pub type Shares = [f64; CLASSES.len()];
 
+/// The class with the highest share. The first one wins a tie.
+pub fn most_likely(shares: &Shares) -> usize {
+    (1..shares.len()).fold(0, |best, c| if shares[c] > shares[best] { c } else { best })
+}
+
 /// The first 16 features are checkup scores, the rest are traits.
 pub const CHECKS: usize = 16;
 
