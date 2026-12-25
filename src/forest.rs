@@ -1,5 +1,5 @@
 use crate::{
-    data::Row,
+    data::{Row, Shares},
     rng::Rng,
     tree::{Counts, DecisionTree, Params, majority},
 };
@@ -19,6 +19,21 @@ impl RandomForest {
             .collect();
 
         RandomForest { trees }
+    }
+
+    /// How likely each class is: the class shares of the leaves, averaged over all trees.
+    pub fn shares(&self, features: &[f64]) -> Shares {
+        let mut shares = Shares::default();
+
+        for tree in &self.trees {
+            let counts = tree.leaf(features);
+            let eggs: usize = counts.iter().sum();
+            for (share, count) in shares.iter_mut().zip(counts) {
+                *share += *count as f64 / (eggs * self.trees.len()) as f64;
+            }
+        }
+
+        shares
     }
 
     /// How many trees voted for each class.

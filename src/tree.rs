@@ -26,7 +26,6 @@ pub enum Node {
     },
     Leaf {
         counts: Counts,
-        label: usize,
     },
 }
 
@@ -44,10 +43,15 @@ impl DecisionTree {
     }
 
     pub fn predict(&self, features: &[f64]) -> usize {
+        majority(self.leaf(features))
+    }
+
+    /// The training eggs in the leaf where this egg ends up.
+    pub fn leaf(&self, features: &[f64]) -> &Counts {
         let mut node = &self.root;
         loop {
             match node {
-                Node::Leaf { label, .. } => return *label,
+                Node::Leaf { counts } => return counts,
                 Node::Internal {
                     feature,
                     value,
@@ -143,12 +147,11 @@ fn build_tree(
     rng: &mut Rng,
 ) -> Node {
     let counts = count_classes(rows, sample);
-    let label = majority(&counts);
     if depth >= params.max_depth {
-        return Node::Leaf { counts, label };
+        return Node::Leaf { counts };
     }
     let Some((feature, value)) = best_split(rows, sample, params, rng) else {
-        return Node::Leaf { counts, label };
+        return Node::Leaf { counts };
     };
 
     let (left, right): (Vec<usize>, Vec<usize>) =

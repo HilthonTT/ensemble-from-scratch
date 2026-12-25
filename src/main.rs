@@ -1,11 +1,14 @@
 mod data;
+mod ensemble;
 mod forest;
+mod logistic;
 mod metrics;
 mod rng;
 mod tree;
 mod tui;
 
 use data::CLASSES;
+use ensemble::Ensemble;
 use forest::RandomForest;
 use rng::Rng;
 use std::{env, error::Error, fs};
@@ -21,7 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let hatchery = data::load("data/dragons")?;
-    let (train, test) = data::split(hatchery.hatched, &mut Rng::new(42));
+    let (train, test) = data::split(hatchery.hatched.clone(), &mut Rng::new(42));
 
     let params = Params {
         max_depth: 8,
@@ -35,12 +38,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         return tui::watch(&forest, &hatchery.columns, &test);
     }
 
-    let predict = |features: &[f64]| forest.predict(features);
+    let model = Ensemble::fit(&train, TREES, &params, &mut rng);
+    let predict = |features: &[f64]| model.predict(features);
+    let test_with_gaps = data::with_gaps(&test, &hatchery.incubating);
 
-    println!(
-        "Accuracy on test eggs: {:.1}%",
-        100.0 * metrics::accuracy(&test, predict)
-    );
+    println!("Accuracy on test eggs");
+    for (name, accuracy) in [
+        (
+            "Forest alone",
+            metrics::accuracy(&test, |f| forest.predict(f)),
+        ),
+        (
+            "With logistic regression",
+            metrics::accuracy(&test, predict),
+        ),
+        (
+            "Same, scores missing",
+            metrics::accuracy(&test_with_gaps, predict),
+        ),
+    ] {
+        println!("{name:<26}{:>5.1}%", 100.0 * accuracy);
+    }
 
     println!(
         "\n{:<16}{:>10}{:>10}{:>10}",
@@ -63,45 +81,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name:<20}{:>5.1} points", 100.0 * lost);
     }
 
-    // One forest per stage, trained only on the scores those eggs have.
-    let forests = data::STAGES.map(|stage| {
-        let rows: Vec<data::Row> = train
-            .iter()
-            .map(|(features, label)| (data::at_stage(features, stage), *label))
-            .collect();
-        (stage, RandomForest::fit(&rows, TREES, &params, &mut rng))
-    });
+    // The test is done, so the real predictions can learn from all hatched eggs.
+    let model = Ensemble::fit(&hatchery.hatched, TREES, &params, &mut rng);
 
-    // Hide scores in the test eggs the way they are missing in the incubating eggs.
-    let right = test
-        .iter()
-        .zip(hatchery.gaps.iter().cycle())
-        .filter(|((features, label), gaps)| {
-            let mut features = features.clone();
-            for (value, missing) in features.iter_mut().zip(gaps.iter()) {
-                if *missing {
-                    *value = f64::NAN;
-                }
-            }
-
-            let stage = data::prepare(&mut features, &hatchery.averages);
-            let (_, forest) = forests.iter().find(|(s, _)| *s == stage).unwrap();
-            forest.predict(&data::at_stage(&features, stage)) == *label
-        })
-        .count();
-
-    println!(
-        "\nAccuracy with scores missing: {:.1}%",
-        100.0 * right as f64 / test.len() as f64
-    );
-
-    let mut csv = String::from("EggID,Prediction,VotePercent\n");
-    for (id, stage, features) in &hatchery.incubating {
-        let (_, forest) = forests.iter().find(|(s, _)| s == stage).unwrap();
-        let features = data::at_stage(features, *stage);
-        let class = forest.predict(&features);
-        let share = 100 * forest.votes(&features)[class] / TREES;
-        csv += &format!("{id},{},{share}\n", CLASSES[class]);
+    let mut csv = String::from("EggID,Prediction,SharePercent\n");
+    for (id, features) in &hatchery.incubating {
+        let class = model.predict(features);
+        let share = 100.0 * model.shares(features)[class];
+        csv += &format!("{id},{},{share:.0}\n", CLASSES[class]);
     }
 
     fs::create_dir_all("output")?;

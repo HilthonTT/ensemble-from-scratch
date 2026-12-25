@@ -6,6 +6,9 @@ pub type Row = (Vec<f64>, usize);
 
 pub const CLASSES: [&str; 3] = ["Thriving", "Frail", "Dormant"];
 
+/// How likely each class is. The shares add up to 1.
+pub type Shares = [f64; CLASSES.len()];
+
 /// The first 16 features are checkup scores, the rest are traits.
 pub const CHECKS: usize = 16;
 
@@ -20,21 +23,41 @@ const YOLK_GLOWS: [&str; 4] = ["Golden", "Teal", "Rose", "Pale"];
 pub struct Hatchery {
     pub columns: Vec<String>,
     pub hatched: Vec<Row>,
-    /// Each egg's ID, its stage, and its features.
-    pub incubating: Vec<(String, usize, Vec<f64>)>,
-    /// Which courses each incubating egg is missing.
-    pub gaps: Vec<Vec<bool>>,
-    /// The average of each column over the hatched eggs.
-    pub averages: Vec<f64>,
+    /// Each egg's ID and its features. A missing score is NaN.
+    pub incubating: Vec<(String, Vec<f64>)>,
 }
 
+/// The average of each column.
+pub fn averages(rows: &[Row]) -> Vec<f64> {
+    (0..rows[0].0.len())
+        .map(|column| {
+            let sum: f64 = rows.iter().map(|(features, _)| features[column]).sum();
+            sum / rows.len() as f64
+        })
+        .collect()
+}
+
+/// Hides scores in these eggs the way they are missing in the incubating eggs.
+pub fn with_gaps(rows: &[Row], incubating: &[(String, Vec<f64>)]) -> Vec<Row> {
+    let mut rows = rows.to_vec();
+    for ((features, _), (_, example)) in rows.iter_mut().zip(incubating.iter().cycle()) {
+        for (value, example) in features.iter_mut().zip(example) {
+            if example.is_nan() {
+                *value = f64::NAN;
+            }
+        }
+    }
+    rows
+}
+
+/// Works out an egg's stage, then fills its missing scores with averages.
 pub fn prepare(features: &mut [f64], averages: &[f64]) -> usize {
     let last_check = features[..CHECKS].iter().rposition(|v| !v.is_nan());
     let checked = last_check.map_or(0, |last| last + 1);
 
     for (value, average) in features.iter_mut().zip(averages) {
         if value.is_nan() {
-            *value = *average
+            *value = *average;
         }
     }
 
@@ -127,7 +150,7 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
             .ok_or(format!("no traits for egg {id}"))
     };
 
-    let last = hatched_csv[0].len() - 1; // the outcome column 
+    let last = hatched_csv[0].len() - 1; // the outcome column
     let columns = [&hatched_csv[0][1..last], &info_csv[0][1..]].concat();
 
     let mut hatched = Vec::new();
@@ -139,32 +162,15 @@ pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
         hatched.push((features, position(&CLASSES, &row[last])?));
     }
 
-    // An egg with unchecked scores gets the average of the hatched eggs instead.
-    let average = |column: usize| {
-        hatched
-            .iter()
-            .map(|(features, _)| features[column])
-            .sum::<f64>()
-            / hatched.len() as f64
-    };
-
-    let averages: Vec<f64> = (0..columns.len()).map(average).collect();
-
     let mut incubating = Vec::new();
-    let mut gaps = Vec::new();
     for row in &incubating_csv[1..] {
-        let mut features = encode(&row[1..], find(&row[0])?)?;
-        gaps.push(features[..CHECKS].iter().map(|v| v.is_nan()).collect());
-        let stage = prepare(&mut features, &averages);
-        incubating.push((row[0].clone(), stage, features));
+        incubating.push((row[0].clone(), encode(&row[1..], find(&row[0])?)?));
     }
 
     Ok(Hatchery {
         columns,
         hatched,
         incubating,
-        gaps,
-        averages,
     })
 }
 
@@ -186,5 +192,15 @@ mod tests {
             parse_csv("a,b\n1,2\n3").unwrap_err(),
             "line 3: 1 cells instead of 2"
         );
+    }
+
+    #[test]
+    fn stage_follows_the_last_score() {
+        let stage_with = |scores: usize| {
+            let mut features = vec![f64::NAN; CHECKS];
+            features[..scores].fill(5.0);
+            prepare(&mut features, &[1.0; CHECKS])
+        };
+        assert_eq!([0, 4, 5, 12, 16].map(stage_with), [4, 4, 8, 12, 16]);
     }
 }
