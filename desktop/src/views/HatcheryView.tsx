@@ -1,5 +1,5 @@
 import { Pause, Play, RotateCcw, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   api,
   CLASSES,
@@ -16,13 +16,28 @@ import {
   type Snapshot,
 } from "../api";
 import { LineChart, useWidth } from "../parts/Chart";
-import { Header, Loading, Segmented, Slider } from "../parts/Controls";
+import {
+  BUTTON,
+  CARD,
+  Header,
+  ICON,
+  Loading,
+  Meter,
+  PRIMARY,
+  Slider,
+  SMALL,
+  Tabs,
+  TITLE,
+} from "../parts/Controls";
 import { Egg, Hatchling, Nest, shellColor } from "../parts/Egg";
-import { Legend, ShareBars } from "../parts/Shares";
+import { Dot, Legend, ShareBars } from "../parts/Shares";
 
 /** Milliseconds between two looks at the hatchery. */
 const TICK = 100;
-const CELL = { width: 82, height: 104 };
+/** Pixels for an egg with its number, and around the eggs in their card. */
+const CELL = { width: 72, height: 86 };
+const PADDING = 14;
+const TITLE_HEIGHT = 50;
 const SPEEDS = [
   { value: 0.5, name: "Slow" },
   { value: 2, name: "Normal" },
@@ -42,10 +57,43 @@ export function HatcheryView({ active, settings, onSettings }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const [egg, setEgg] = useState<EggView | null>(null);
   const [open, setOpen] = useState(false);
+  const [slow, setSlow] = useState(false);
   const running = active && playing && snapshot !== null;
 
+  // One question at a time, so the answers come back in order.
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const day = useRef(0);
+  const ask = (question: () => Promise<Snapshot> | null) => {
+    const answer = line.current.then(async () => {
+      const snapshot = await question();
+      if (!snapshot) return;
+      day.current = snapshot.day;
+      setSnapshot(snapshot);
+    });
+    line.current = answer.catch(console.error);
+    return line.current;
+  };
+
+  // Only the newest settings count, so skip the ones a slider passed on its way.
+  const changes = useRef(0);
+  const starts = useRef(0);
+  const configure = (settings: Settings) => {
+    const change = ++changes.current;
+    return ask(() => (change === changes.current ? api.configure(settings) : null));
+  };
+  const start = async (settings: Settings, again: boolean) => {
+    changes.current++;
+    const start = ++starts.current;
+    const timer = setTimeout(() => setSlow(true), 400);
+    await ask(() =>
+      start === starts.current ? api.start(settings, again ? day.current : 0) : null,
+    );
+    clearTimeout(timer);
+    if (start === starts.current) setSlow(false);
+  };
+
   useEffect(() => {
-    api.start(settings).then(setSnapshot);
+    start(settings, false);
   }, []);
 
   // Asks for the next moment, and waits for the answer before asking again.
@@ -55,9 +103,8 @@ export function HatcheryView({ active, settings, onSettings }: Props) {
     let timer = 0;
     const next = async () => {
       const started = performance.now();
-      const answer = await api.tick((speed * TICK) / 1000);
+      await ask(() => (stopped ? null : api.tick((speed * TICK) / 1000)));
       if (stopped) return;
-      setSnapshot(answer);
       timer = window.setTimeout(next, Math.max(0, TICK - (performance.now() - started)));
     };
     timer = window.setTimeout(next, TICK);
@@ -84,7 +131,7 @@ export function HatcheryView({ active, settings, onSettings }: Props) {
         setOpen(false);
       }
       // On a button, space already presses that button.
-      if (event.key === " " && !(event.target as Element).closest("button, input")) {
+      if (event.key === " " && !(event.target as Element).closest("button, input, summary")) {
         event.preventDefault();
         setPlaying((playing) => !playing);
       }
@@ -95,73 +142,77 @@ export function HatcheryView({ active, settings, onSettings }: Props) {
 
   const change = (settings: Settings) => {
     onSettings(settings);
-    api.configure(settings).then(setSnapshot);
+    configure(settings);
   };
   // Replays the same eggs with the other rule, or the results of both would mix.
   const choose = (policy: Policy) => {
     const next = { ...settings, policy };
     onSettings(next);
     setSelected(null);
-    api.start(next, snapshot!.day).then(setSnapshot);
+    start(next, true);
   };
   const restart = () => {
     setSelected(null);
-    api.start(settings).then(setSnapshot);
+    start(settings, false);
     setPlaying(true);
   };
 
+  const select = (id: number) => {
+    setSelected(id);
+    setOpen(false); // the settings would hide the egg
+  };
+
   if (!snapshot) return <Loading text="Training the models on 1,600 eggs…" />;
+  const Icon = playing ? Pause : Play;
   return (
     <>
-      <Header title="Hatchery" about={`Day ${Math.floor(snapshot.day)}`}>
-        <Segmented label="Speed" value={speed} options={SPEEDS} onChange={setSpeed} />
+      <Header title="Hatchery" about={slow ? "Catching up…" : `Day ${Math.floor(snapshot.day)}`}>
+        <button className={BUTTON} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <SlidersHorizontal size={15} />
+          Settings
+        </button>
+        <Tabs label="Speed" value={speed} options={SPEEDS} onChange={setSpeed} />
         <button
-          className="icon"
+          className={ICON}
           onClick={restart}
           title="Start again from day 0"
           aria-label="Start again"
         >
-          <RotateCcw size={17} />
+          <RotateCcw size={16} />
         </button>
-        <button className="primary play" onClick={() => setPlaying(!playing)}>
-          {playing ? (
-            <Pause size={16} fill="currentColor" />
-          ) : (
-            <Play size={16} fill="currentColor" />
-          )}
+        <button className={`${PRIMARY} w-28`} onClick={() => setPlaying(!playing)}>
+          <Icon size={15} fill="currentColor" />
           {playing ? "Pause" : "Play"}
         </button>
       </Header>
-      <div className="hatchery">
-        <div className="hatchery-main">
-          <div className="rule">
-            <h2>Who gets the warm nests?</h2>
-            <button aria-expanded={open} onClick={() => setOpen(!open)}>
-              <SlidersHorizontal size={15} />
-              Settings
-            </button>
-            <Segmented
-              label="Who gets the warm nests"
-              value={settings.policy}
-              options={Object.entries(POLICIES).map(([value, { name }]) => ({
-                value: value as Policy,
-                name,
-              }))}
-              onChange={choose}
-            />
-            <p className="muted">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-4 pr-5 pl-8">
+        <div className="flex min-h-0 flex-col gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 className={TITLE}>Warm nests go to</h2>
+              <Tabs
+                label="Who gets the warm nests"
+                value={settings.policy}
+                options={Object.entries(POLICIES).map(([value, { name }]) => ({
+                  value: value as Policy,
+                  name,
+                }))}
+                onChange={choose}
+              />
+            </div>
+            <p className={`mt-2 ${SMALL}`}>
               {POLICIES[settings.policy].about} Every rule gets the same eggs.
             </p>
           </div>
-          <Scene snapshot={snapshot} selected={selected} onSelect={setSelected} />
+          <Scene snapshot={snapshot} selected={selected} still={!running} onSelect={select} />
         </div>
-        <aside className="side">
+        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1 pb-8 [scrollbar-gutter:stable]">
           {open ? (
             <SettingsPanel settings={settings} onChange={change} onClose={() => setOpen(false)} />
           ) : egg ? (
             <EggPanel egg={egg} onClose={() => setSelected(null)} />
           ) : (
-            <Results snapshot={snapshot} onSelect={setSelected} />
+            <Results snapshot={snapshot} onSelect={select} />
           )}
         </aside>
       </div>
@@ -193,72 +244,80 @@ function useFloor(eggs: SmallEgg[]) {
 function Scene(props: {
   snapshot: Snapshot;
   selected: number | null;
+  /** Nothing moves while the time stands still. */
+  still: boolean;
   onSelect: (id: number) => void;
 }) {
   const { snapshot } = props;
   const [ref, width] = useWidth();
   const floor = useFloor(snapshot.eggs);
-  const columns = Math.max(1, Math.floor(width / CELL.width));
-  const cell = (width - 8) / columns;
-  const place = (index: number, top: number) => ({
-    x: 4 + (index % columns) * cell + (cell - CELL.width) / 2,
-    y: top + Math.floor(index / columns) * CELL.height,
-  });
-  const rows = (count: number) => Math.ceil(count / columns);
+  const inside = width - 2 * PADDING;
+  const columns = Math.max(1, Math.floor(inside / CELL.width));
+  const cell = inside / columns;
+  const place = (index: number, top: number) => {
+    const x = PADDING + (index % columns) * cell + (cell - CELL.width) / 2;
+    const y = top + Math.floor(index / columns) * CELL.height;
+    return { transform: `translate(${x}px, ${y}px)`, width: CELL.width, height: CELL.height };
+  };
+  const tall = (count: number) => TITLE_HEIGHT + Math.ceil(count / columns) * CELL.height + 12;
 
-  const nestsTop = 44;
-  const floorTop = nestsTop + rows(snapshot.nests) * CELL.height + 70;
-  const last = Math.max(-1, ...floor.values());
-  const height = floorTop + rows(last + 1) * CELL.height + 8;
+  const nestsHeight = tall(snapshot.nests);
+  const floorTop = nestsHeight + 16;
+  const floorHeight = tall(Math.max(-1, ...floor.values()) + 1);
   const used = snapshot.eggs.length - floor.size;
 
   return (
-    <div className="scene" ref={ref}>
-      <div className="scene-inner" style={{ height }}>
-        <div className="nest-area" style={{ height: floorTop - 52 }}>
-          <h3>
-            Warm nests
-            <span>
-              {used} of {snapshot.nests} in use
-            </span>
-          </h3>
-        </div>
-        <h3 className="floor-title" style={{ top: floorTop - 34 }}>
-          Waiting eggs
-          <span>{floor.size}</span>
+    <div
+      className={`-mr-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 pb-8 [scrollbar-gutter:stable] ${props.still ? "[&_.animate-wobble]:[animation-play-state:paused]" : ""}`}
+      ref={ref}
+    >
+      <div className="relative min-h-full" style={{ height: floorTop + floorHeight }}>
+        <Area
+          title="Warm nests"
+          note={`${used} of ${snapshot.nests} in use`}
+          top={0}
+          height={nestsHeight}
+        />
+        <Area title="Waiting eggs" note={String(floor.size)} top={floorTop} height={floorHeight}>
           <Legend />
-        </h3>
+        </Area>
         {width > 0 &&
-          Array.from({ length: snapshot.nests }, (_, i) => {
-            const { x, y } = place(i, nestsTop);
-            const egg = snapshot.eggs.find((egg) => egg.nest === i);
-            return (
-              <div
-                key={i}
-                className="nest-place"
-                style={{ transform: `translate(${x}px, ${y}px)` }}
-              >
-                <Nest warm={egg !== undefined && snapshot.wood >= 1} />
-              </div>
-            );
-          })}
+          Array.from({ length: snapshot.nests }, (_, i) => (
+            <div key={i} className="absolute top-0 left-0" style={place(i, TITLE_HEIGHT)}>
+              <Nest className="absolute top-[35px] left-1.5 w-[60px]" />
+            </div>
+          ))}
         {width > 0 &&
           snapshot.eggs.map((egg) => {
-            const { x, y } =
-              egg.nest === null ? place(floor.get(egg.id)!, floorTop) : place(egg.nest, nestsTop);
+            const nested = egg.nest !== null;
             const guess = likely(egg.shares);
             const text = `${CLASSES[guess]} ${percent(egg.shares[guess])}`;
             return (
               <button
                 key={egg.id}
-                className={egg.nest === null ? "egg-place" : "egg-place nested"}
+                className="absolute top-0 left-0 rounded-xl pt-1.5 transition-transform duration-500 ease-out hover:bg-hover/60 aria-pressed:bg-accent-bg"
                 aria-pressed={props.selected === egg.id}
                 aria-label={`Egg ${egg.id}, likely ${text}`}
-                style={{ transform: `translate(${x}px, ${y}px)` }}
+                title={`Egg ${egg.id}: ${text}`}
+                style={
+                  nested
+                    ? place(egg.nest!, TITLE_HEIGHT)
+                    : place(floor.get(egg.id)!, floorTop + TITLE_HEIGHT)
+                }
                 onClick={() => props.onSelect(egg.id)}
               >
-                <Egg color={shellColor(egg.shares)} shell={egg.shell} progress={egg.progress} />
-                <span>{text}</span>
+                {/* An egg in a nest sinks into it. */}
+                <span className={nested ? "block h-[39px] overflow-hidden" : "block h-[52px]"}>
+                  <Egg
+                    color={shellColor(egg.shares)}
+                    shell={egg.shell}
+                    progress={egg.progress}
+                    className="mx-auto h-[52px]"
+                  />
+                </span>
+                <span className={`block text-xs text-muted ${nested ? "mt-[27px]" : "mt-1.5"}`}>
+                  {percent(egg.shares[guess])}
+                </span>
               </button>
             );
           })}
@@ -267,75 +326,93 @@ function Scene(props: {
   );
 }
 
+function Area(props: {
+  title: string;
+  note: string;
+  top: number;
+  height: number;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      className="absolute inset-x-0 flex items-start gap-2 rounded-card border border-border bg-surface px-5 pt-4"
+      style={{ top: props.top, height: props.height }}
+    >
+      <h3 className={TITLE}>{props.title}</h3>
+      <span className="mr-auto text-[15px] text-faint">{props.note}</span>
+      {props.children}
+    </section>
+  );
+}
+
 function Results({ snapshot, onSelect }: { snapshot: Snapshot; onSelect: (id: number) => void }) {
   const total = snapshot.hatched.reduce((a, b) => a + b);
   const frail = snapshot.saved + snapshot.hatched[1];
   const [judged, right] = snapshot.judged[snapshot.judged.length - 1];
-  const { coins } = snapshot;
   return (
     <>
-      <section>
-        <p className="big">{snapshot.saved}</p>
-        <p>
-          {total === 0
-            ? "frail eggs saved. The first eggs hatch on day 14."
-            : `of ${frail} frail eggs saved by a warm nest`}
+      <section className={CARD}>
+        <h3 className="text-muted">Frail eggs saved</h3>
+        <p className="mt-1 mb-3 text-4xl font-semibold tracking-tight">
+          {snapshot.saved}
+          <span className="text-lg font-normal tracking-normal text-faint"> of {frail}</span>
         </p>
+        <Meter part={snapshot.saved / Math.max(1, frail)} color="var(--accent-line)" />
+        {total === 0 && <p className={`mt-3 ${SMALL}`}>The first eggs hatch on day 14.</p>}
       </section>
-      <section>
-        <h3>
-          Hatched
-          <span>{total}</span>
+      <section className={`${CARD} grid gap-3`}>
+        <h3 className={TITLE}>
+          Hatched <span className="font-normal text-faint">{total}</span>
         </h3>
-        <div className="stack">
+        <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-pill bg-raised">
           {snapshot.hatched.map((count, i) => (
             <div key={i} style={{ flexGrow: count, background: COLORS[i] }} />
           ))}
         </div>
-        <dl className="facts three">
+        <dl className="grid gap-1.5">
           {CLASSES.map((name, i) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{snapshot.hatched[i]}</dd>
+            <div key={name} className="flex items-center gap-2">
+              <Dot color={COLORS[i]} />
+              <dt className="text-muted">{name}</dt>
+              <dd className="ml-auto font-medium">{snapshot.hatched[i]}</dd>
             </div>
           ))}
         </dl>
-      </section>
-      {snapshot.newest.length > 0 && (
-        <section>
-          <h3>Just hatched</h3>
-          <div className="newest">
-            {snapshot.newest.map(({ id, outcome, saved }) => (
-              <button
-                key={id}
-                className={saved ? "saved" : undefined}
-                title={`Egg ${id}: ${CLASSES[outcome]}${saved ? ", saved by its nest" : ""}`}
-                aria-label={`Egg ${id}: ${CLASSES[outcome]}${saved ? ", saved by its nest" : ""}`}
-                onClick={() => onSelect(id)}
-              >
-                <Hatchling outcome={outcome} />
-                {saved && <span>saved</span>}
-              </button>
-            ))}
+        {snapshot.newest.length > 0 && (
+          <div className="-mx-1.5 mt-1 grid grid-cols-4 gap-1 border-t border-border pt-3">
+            {snapshot.newest.map(({ id, outcome, saved }) => {
+              const text = `Egg ${id}: ${CLASSES[outcome]}${saved ? ", saved by its nest" : ""}`;
+              return (
+                <button
+                  key={id}
+                  className="h-[62px] rounded-lg pt-1 hover:bg-hover"
+                  title={text}
+                  aria-label={text}
+                  onClick={() => onSelect(id)}
+                >
+                  <Hatchling outcome={outcome} className="mx-auto size-10" />
+                  <span className="block h-4 text-[11px] text-accent-fg">{saved && "saved"}</span>
+                </button>
+              );
+            })}
           </div>
-        </section>
-      )}
-      <section>
-        <h3>
-          Coins
-          <span>{whole(snapshot.money)}</span>
+        )}
+      </section>
+      <section className={CARD}>
+        <h3 className={`mb-3 ${TITLE}`}>
+          Coins <span className="font-normal text-faint">{whole(snapshot.money)}</span>
         </h3>
         <LineChart
           label="Coins over time"
-          height={140}
+          height={130}
           x={[0, Math.max(20, Math.ceil(snapshot.day))]}
           y={[0, 1000]}
           xName="Day"
           format={(value) => whole(value)}
-          series={[{ name: "Coins", color: "var(--ink)", points: coins }]}
+          series={[{ name: "Coins", color: "var(--accent-line)", points: snapshot.coins }]}
         />
       </section>
-      <p className="muted">
+      <p className={`px-1 ${SMALL}`}>
         {judged > 0 &&
           `With all checks done, ${percent(right / judged)} of the guesses were right. `}
         Click an egg to follow it.
@@ -348,48 +425,43 @@ function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
   const guess = likely(egg.shares);
   const hatched = egg.outcome !== null;
   const daysLeft = Math.max(1, Math.round(egg.daysLeft));
-  const line = (index: number) => ({
-    name: CLASSES[index],
-    color: COLORS[index],
-    dots: true,
-    points: egg.opinions.map(([day, shares]) => [day, shares[index]] as [number, number]),
-  });
+  const facts = [
+    ["Checks known", `${egg.known} of ${egg.checks}`],
+    ["Warm days", `${egg.warm}${egg.nested ? ", in a nest now" : ""}`],
+    ["Shell", egg.shell],
+  ];
   return (
-    <>
+    <section className={`${CARD} grid gap-5`}>
       <PanelTitle title={`Egg ${egg.id}`} onClose={onClose} />
-      <div className="egg-portrait">
+      <div className="flex items-center gap-4">
         {hatched ? (
-          <Hatchling outcome={egg.outcome!} />
+          <Hatchling outcome={egg.outcome!} className="w-16 shrink-0" />
         ) : (
           <Egg
             color={shellColor(egg.shares)}
             shell={egg.shellIndex}
             progress={1 - egg.daysLeft / 14}
+            className="w-14 shrink-0"
           />
         )}
         <div>
-          <strong>
+          <p className="font-medium">
             {hatched
               ? CLASSES[egg.outcome!]
               : `${CLASSES[guess]}, ${percent(egg.shares[guess])} sure`}
-          </strong>
-          <p className="muted">
+          </p>
+          <p className={SMALL}>
             {egg.saved
               ? "It was frail, but its warm nest saved it."
               : hatched
                 ? `The last guess was ${CLASSES[guess]}.`
-                : daysLeft === 1
-                  ? "Hatches in 1 day"
-                  : `Hatches in ${daysLeft} days`}
+                : `Hatches in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`}
           </p>
         </div>
       </div>
-      <section>
-        <h3>{hatched ? "The last guess" : "What the model expects"}</h3>
-        <ShareBars shares={egg.shares} />
-      </section>
-      <section>
-        <h3>How the guess changed</h3>
+      <ShareBars shares={egg.shares} />
+      <div>
+        <h3 className={`mb-3 ${TITLE}`}>How the guess changed</h3>
         <LineChart
           label="The model's guess after each check"
           height={170}
@@ -397,38 +469,36 @@ function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
           y={[0, 1]}
           xName="Days after arrival"
           format={percent}
-          series={CLASSES.map((_, i) => line(i))}
+          series={CLASSES.map((name, i) => ({
+            name,
+            color: COLORS[i],
+            dots: true,
+            points: egg.opinions.map(([day, shares]) => [day, shares[i]] as [number, number]),
+          }))}
         />
-      </section>
-      <dl className="facts">
-        <div>
-          <dt>Checks known</dt>
-          <dd>
-            {egg.known} of {egg.checks}
-          </dd>
-        </div>
-        <div>
-          <dt>Warm days</dt>
-          <dd>
-            {egg.warm}
-            {egg.nested && ", in a nest now"}
-          </dd>
-        </div>
-        <div>
-          <dt>Shell</dt>
-          <dd>{egg.shell}</dd>
-        </div>
+      </div>
+      <dl className="grid gap-1.5">
+        {facts.map(([name, value]) => (
+          <div key={name} className="flex justify-between">
+            <dt className="text-muted">{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
-    </>
+    </section>
   );
 }
 
 function PanelTitle({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="panel-title">
-      <h2>{title}</h2>
-      <button className="icon quiet" onClick={onClose} aria-label="Close">
-        <X size={18} />
+    <div className="-my-1 flex items-center justify-between">
+      <h2 className={TITLE}>{title}</h2>
+      <button
+        className="-mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text"
+        onClick={onClose}
+        aria-label="Close"
+      >
+        <X size={17} />
       </button>
     </div>
   );
@@ -442,7 +512,7 @@ function SettingsPanel(props: {
   const { settings } = props;
   const set = (part: Partial<Settings>) => props.onChange({ ...settings, ...part });
   return (
-    <>
+    <section className={`${CARD} grid gap-5`}>
       <PanelTitle title="Settings" onClose={props.onClose} />
       <Slider
         label="Warm nests"
@@ -466,8 +536,8 @@ function SettingsPanel(props: {
         max={6}
         onChange={(keepers) => set({ keepers })}
       />
-      <details>
-        <summary>More settings</summary>
+      <details className="[&[open]>summary]:mb-5 [&>label+label]:mt-5">
+        <summary className="text-muted hover:text-text">More settings</summary>
         <Slider
           label="Frail eggs a nest can save"
           hint="An assumption: the data says nothing about care."
@@ -523,25 +593,29 @@ function SettingsPanel(props: {
           format={(days) => (days ? `${days} days` : "never")}
           onChange={(retrainEvery) => set({ retrainEvery })}
         />
-        <label className="check">
+        <label className="flex gap-3">
           <input
             type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-accent"
             checked={settings.fastWood}
             onChange={(event) => set({ fastWood: event.target.checked })}
           />
           <span>
             Buy firewood nearby
-            <span className="hint">Arrives fast, but costs 2 coins instead of 1.2.</span>
+            <span className={`block ${SMALL}`}>
+              Arrives fast, but costs 2 coins instead of 1.2.
+            </span>
           </span>
         </label>
       </details>
       <button
+        className={BUTTON}
         onClick={() =>
           props.onChange({ ...DEFAULTS, policy: settings.policy, seed: settings.seed })
         }
       >
         Back to the defaults
       </button>
-    </>
+    </section>
   );
 }

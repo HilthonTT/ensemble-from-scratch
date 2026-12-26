@@ -1,6 +1,7 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, CLASSES, COLORS, likely, percent, type DecisionMap, type Models } from "../api";
-import { Header, Loading, Segmented } from "../parts/Controls";
+import { CARD, Header, Loading, Meter, Page, SMALL, Tabs, TITLE } from "../parts/Controls";
 import { Legend } from "../parts/Shares";
 import { useTheme } from "../parts/theme";
 
@@ -33,7 +34,7 @@ export function AccuracyView() {
   return (
     <>
       <Header title="Accuracy" about="How often each model is right about eggs it has never seen.">
-        <Segmented
+        <Tabs
           label="Which eggs"
           value={simulated}
           options={[
@@ -43,100 +44,107 @@ export function AccuracyView() {
           onChange={setSimulated}
         />
       </Header>
-      <div className="page two">
-        <div>
-          <section>
-            <div className="inline spread">
-              <h3>Checks done, of 16</h3>
-              <Segmented
-                label="Checks done"
-                value={stage}
-                options={models.stages.map((checks, value) => ({ value, name: String(checks) }))}
-                onChange={setStage}
-              />
-            </div>
-            <div className="models" role="radiogroup" aria-label="Model">
-              {scores.map(({ name, accuracy }) => (
-                <button
-                  key={name}
-                  role="radio"
-                  aria-checked={name === score.name}
-                  onClick={() => setChosen(name)}
-                >
-                  <span>
-                    {NAMES[name] ?? name}
-                    <small>{ABOUT[name]}</small>
-                  </span>
-                  <b>{(100 * accuracy[stage]).toFixed(1)}%</b>
-                  <div className="track">
-                    <div style={{ width: percent(accuracy[stage]) }} />
+      <Page>
+        <div className="grid grid-cols-2 items-start gap-4">
+          <div className="grid min-w-0 gap-4">
+            <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-4`}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className={TITLE}>Checks done, of 16</h3>
+                <Tabs
+                  label="Checks done"
+                  value={stage}
+                  options={models.stages.map((checks, value) => ({ value, name: String(checks) }))}
+                  onChange={setStage}
+                />
+              </div>
+              <div className="-mx-2 grid gap-0.5" role="radiogroup" aria-label="Model">
+                {scores.map(({ name, accuracy }) => (
+                  <button
+                    key={name}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised aria-checked:bg-raised"
+                    role="radio"
+                    aria-checked={name === score.name}
+                    onClick={() => setChosen(name)}
+                  >
+                    <span>
+                      {NAMES[name] ?? name}
+                      <small className="block text-[13px] text-faint">{ABOUT[name]}</small>
+                    </span>
+                    <span className="font-medium">{(100 * accuracy[stage]).toFixed(1)}%</span>
+                    <div className="col-span-2">
+                      <Meter
+                        part={accuracy[stage]}
+                        color={name === score.name ? "var(--accent-line)" : "var(--line)"}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <p className={SMALL}>
+                {simulated === "real"
+                  ? "With 400 eggs, a difference below 4 points can be luck. The Forest screen has a forest of its own, so its number differs a little."
+                  : "Nobody can be right every time: some eggs look the same but turn out differently."}
+              </p>
+            </section>
+            <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-4`}>
+              <h3 className={TITLE}>What the model looks at most</h3>
+              <div className="grid gap-2.5">
+                {models.importance.slice(0, 8).map(([name, lost]) => (
+                  <div key={name} className="grid grid-cols-[136px_1fr_30px] items-center gap-3">
+                    <span className="truncate text-muted">{name}</span>
+                    <Meter part={lost / most} color="var(--line)" />
+                    <span className="text-right">{(100 * lost).toFixed(1)}</span>
                   </div>
-                </button>
-              ))}
-            </div>
-            <p className="muted">
-              {simulated === "real"
-                ? "With 400 eggs, a difference below 4 points can be luck."
-                : "Nobody can be right every time: some eggs look the same but turn out differently."}
-            </p>
-          </section>
-          <section>
-            <h3>What the model looks at most</h3>
-            <div className="importance">
-              {models.importance.slice(0, 8).map(([name, lost]) => (
-                <div key={name}>
-                  <span>{name}</span>
-                  <div className="track">
-                    <div style={{ width: percent(Math.max(0, lost / most)) }} />
-                  </div>
-                  <b>{(100 * lost).toFixed(1)}</b>
-                </div>
-              ))}
-            </div>
-            <p className="muted">
-              Points of accuracy lost when this score gets mixed up between the eggs.
-            </p>
-          </section>
+                ))}
+              </div>
+              <p className={SMALL}>
+                Points of accuracy lost when this score gets mixed up between the eggs.
+              </p>
+            </section>
+          </div>
+          <div className="grid min-w-0 gap-4">
+            <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-4`}>
+              <h3 className={TITLE}>
+                Mistakes of {(NAMES[score.name] ?? score.name).toLowerCase()}, with all checks done
+              </h3>
+              <table className="-m-1 w-[calc(100%+8px)] table-fixed border-separate border-spacing-1 text-left">
+                <thead>
+                  <tr>
+                    <th className="w-20 pb-1 text-[13px] font-normal text-faint">It became</th>
+                    {CLASSES.map((name) => (
+                      <th key={name} className="pb-1 pl-3 text-[13px] font-normal text-faint">
+                        Guessed {name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {score.confusion.map((counts, really) => {
+                    const total = counts.reduce((a, b) => a + b) || 1;
+                    return (
+                      <tr key={really}>
+                        <th className="font-normal text-muted">{CLASSES[really]}</th>
+                        {counts.map((count, guess) => (
+                          <td
+                            key={guess}
+                            className={`rounded-lg px-3 py-2 font-medium ${guess === really ? "bg-accent-bg text-accent-fg" : "bg-raised"}`}
+                          >
+                            {percent(count / total)}
+                            <small className="block text-xs font-normal text-muted">
+                              {count} eggs
+                            </small>
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+            <MapSection axes={models.axes} />
+          </div>
         </div>
-        <div>
-          <section>
-            <h3>
-              Mistakes of {(NAMES[score.name] ?? score.name).toLowerCase()}, with all checks done
-            </h3>
-            <table className="confusion">
-              <thead>
-                <tr>
-                  <th>It became</th>
-                  {CLASSES.map((name) => (
-                    <th key={name}>Guessed {name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {score.confusion.map((counts, really) => {
-                  const total = counts.reduce((a, b) => a + b) || 1;
-                  return (
-                    <tr key={really}>
-                      <th>{CLASSES[really]}</th>
-                      {counts.map((count, guess) => (
-                        <td
-                          key={guess}
-                          className={guess === really ? "right" : undefined}
-                          style={{ "--share": percent(count / total) } as React.CSSProperties}
-                        >
-                          {percent(count / total)}
-                          <small>{count} eggs</small>
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
-          <MapSection axes={models.axes} />
-        </div>
-      </div>
+      </Page>
     </>
   );
 }
@@ -164,11 +172,12 @@ function MapSection({ axes }: { axes: [number, string][] }) {
       return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
     };
     const colors = ["--thriving", "--frail", "--dormant"].map(channels);
-    const plain = channels("--map-unsure");
+    const plain = channels("--unsure");
     const image = new ImageData(size, size);
     map.shares.forEach((shares, i) => {
       const guess = likely(shares);
-      const sure = Math.min(1, (shares[guess] - 1 / 3) * 1.6) * 0.75;
+      // A few flat steps are easier to read than a smooth fade.
+      const sure = shares[guess] > 0.75 ? 0.6 : shares[guess] > 0.5 ? 0.38 : 0.16;
       colors[guess].forEach((value, channel) => {
         image.data[4 * i + channel] = plain[channel] + (value - plain[channel]) * sure;
       });
@@ -178,43 +187,66 @@ function MapSection({ axes }: { axes: [number, string][] }) {
   }, [map, theme]);
 
   const pick = (label: string, value: number, set: (value: number) => void) => (
-    <label className="pick">
+    <label className="flex min-w-0 flex-1 items-center gap-2.5 text-muted">
       {label}
-      <select value={value} onChange={(event) => set(Number(event.target.value))}>
-        {axes.map(([index, name]) => (
-          <option key={index} value={index}>
-            {name}
-          </option>
-        ))}
-      </select>
+      <span className="relative min-w-0 flex-1">
+        <select
+          className="h-9 w-full appearance-none truncate rounded-xl border border-border bg-raised pr-8 pl-3 text-text"
+          value={value}
+          onChange={(event) => set(Number(event.target.value))}
+        >
+          {axes.map(([index, name]) => (
+            <option key={index} value={index}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          size={15}
+          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2"
+        />
+      </span>
     </label>
   );
+  // Choosing the score of the other side swaps the two.
+  const choose =
+    (set: (value: number) => void, other: number, setOther: typeof set, old: number) =>
+    (value: number) => {
+      if (value === other) setOther(old);
+      set(value);
+    };
   // Many eggs have the same scores, so move them apart a little.
   const shake = (i: number, step: number) => (((i * step) % 1) - 0.5) * 0.05;
   const clamp = (part: number) => Math.min(0.985, Math.max(0.015, part));
   return (
-    <section>
-      <h3>Where the model changes its mind</h3>
-      <div className="inline">
-        {pick("Across", across, setAcross)}
-        {pick("Up", up, setUp)}
+    <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-4`}>
+      <h3 className={TITLE}>Where the model changes its mind</h3>
+      <div className="flex gap-4">
+        {pick("Across", across, choose(setAcross, up, setUp, across))}
+        {pick("Up", up, choose(setUp, across, setAcross, up))}
       </div>
-      <div className="map">
-        <canvas ref={canvas} width={map?.size ?? 64} height={map?.size ?? 64} />
-        <svg viewBox="0 0 200 100" aria-hidden>
+      <div className="relative aspect-[2] overflow-hidden rounded-xl">
+        <canvas
+          className="absolute size-full"
+          ref={canvas}
+          width={map?.size ?? 64}
+          height={map?.size ?? 64}
+        />
+        <svg className="absolute size-full" viewBox="0 0 200 100" aria-hidden>
           {map?.dots.map(([x, y, label], i) => (
             <circle
               key={i}
               cx={200 * clamp(x + shake(i, 0.618))}
               cy={100 - 100 * clamp(y + shake(i, 0.755))}
-              r="1.3"
+              r="1.4"
+              className="stroke-surface [stroke-width:0.5]"
               fill={COLORS[label]}
             />
           ))}
         </svg>
       </div>
       <Legend />
-      <p className="muted">
+      <p className={SMALL}>
         The background is the model's guess, weaker when unsure. Dots are real eggs. All other
         scores keep their usual value.
       </p>

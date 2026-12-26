@@ -179,5 +179,5 @@ export function percent(share: number) {
 }
 
 export function whole(value: number) {
-  return Math.round(value).toLocaleString("en");
+  return (Math.round(value) + 0).toLocaleString("en"); // + 0 turns -0 into 0
 }

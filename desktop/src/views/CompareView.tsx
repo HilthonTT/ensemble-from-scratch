@@ -9,7 +9,7 @@ import {
   type Settings,
 } from "../api";
 import { LineChart } from "../parts/Chart";
-import { Header, Segmented } from "../parts/Controls";
+import { BUTTON, CARD, Header, Meter, Page, PRIMARY, SMALL, Tabs, TITLE } from "../parts/Controls";
 
 const LENGTHS = [
   { value: 10, name: "Quick" },
@@ -27,14 +27,16 @@ type Measure = keyof typeof MEASURES;
 
 /** The model stands out, the others stay grey. Outcome colors would mean something else. */
 const STYLES: Record<Policy, { color: string; dash?: string; width: number }> = {
-  model: { color: "var(--ember)", width: 3.5 },
-  perfect: { color: "var(--ink)", dash: "6 5", width: 2 },
-  random: { color: "var(--ink-3)", width: 2 },
-  oldest: { color: "var(--ink-3)", dash: "1.5 5", width: 2.5 },
-  nobody: { color: "var(--ink-3)", width: 2 },
+  model: { color: "var(--accent-line)", width: 3.5 },
+  perfect: { color: "var(--text)", dash: "6 5", width: 2 },
+  random: { color: "var(--faint)", width: 2 },
+  oldest: { color: "var(--faint)", dash: "1.5 5", width: 2.5 },
+  nobody: { color: "var(--faint)", width: 2 },
 };
 
-const range = ([average, margin]: Estimate) => `${average.toFixed(1)} ± ${margin.toFixed(1)}`;
+/** One decimal. Adding 0 turns -0 into 0. */
+const short = (value: number) => (Math.round(10 * value) / 10 + 0).toFixed(1);
+const range = ([average, margin]: Estimate) => `${short(average)} ± ${short(margin)}`;
 
 export function CompareView({ active, settings }: { active: boolean; settings: Settings }) {
   const [repeats, setRepeats] = useState(20);
@@ -43,16 +45,20 @@ export function CompareView({ active, settings }: { active: boolean; settings: S
   const [progress, setProgress] = useState<number | null>(null);
   const [nests, setNests] = useState(10);
   const [measure, setMeasure] = useState<Measure>("saved");
+  const [runs, setRuns] = useState(0);
+  const [stopped, setStopped] = useState(false);
   const started = useRef(false);
   const running = progress !== null;
 
   const run = async () => {
     setProgress(0);
+    setRuns(repeats * 30);
     const answer = await api.compare(settings, repeats, DAYS);
     if (answer) {
       setRules(answer);
       setTested(settings);
     }
+    setStopped(!answer);
     setProgress(null);
   };
 
@@ -72,7 +78,7 @@ export function CompareView({ active, settings }: { active: boolean; settings: S
     return () => clearInterval(timer);
   }, [running]);
 
-  const { policy: _, nests: __, seed: ___, ...now } = settings;
+  const { policy: _, nests: __, seed: ___, retrainEvery: ____, ...now } = settings;
   const changed =
     tested !== null &&
     Object.entries(now).some(([key, value]) => tested[key as keyof Settings] !== value);
@@ -81,37 +87,40 @@ export function CompareView({ active, settings }: { active: boolean; settings: S
     <>
       <Header
         title="Compare"
-        about="Is the model better than a simple rule? Every rule gets exactly the same eggs."
+        about="Is the model better than a simple rule? Every rule gets the same eggs."
       >
-        <Segmented
-          label="Length of the test"
-          value={repeats}
-          options={LENGTHS}
-          onChange={setRepeats}
-        />
+        <Tabs label="Length of the test" value={repeats} options={LENGTHS} onChange={setRepeats} />
         {running ? (
-          <button onClick={() => api.compareStop()}>Stop</button>
+          <button className={`${BUTTON} w-28`} onClick={() => api.compareStop()}>
+            Stop
+          </button>
         ) : (
-          <button className="primary" onClick={run}>
+          <button className={`${PRIMARY} w-28`} onClick={run}>
             Run again
           </button>
         )}
       </Header>
-      <div className="page">
+      <Page>
         {running && (
-          <div className="progress" role="progressbar" aria-valuenow={Math.round(100 * progress)}>
-            <p>
-              Running {repeats * 30} hatcheries of {DAYS} days…
+          <div
+            className={`${CARD} grid gap-3`}
+            role="progressbar"
+            aria-valuenow={Math.round(100 * progress)}
+          >
+            <p className="text-muted">
+              Running {runs} hatcheries of {DAYS} days…
             </p>
-            <div className="track">
-              <div style={{ width: percent(progress) }} />
-            </div>
+            <Meter part={progress} color="var(--accent-line)" />
           </div>
         )}
         {changed && !running && (
-          <p className="notice">You changed the settings. Run again to see what that does.</p>
+          <p className="rounded-card bg-accent-bg px-5 py-3 text-accent-fg">
+            You changed the settings. Run again to see what that does.
+          </p>
         )}
-        {!rules && !running && <p className="muted">Stopped. Run again to see the answer.</p>}
+        {!rules && stopped && !running && (
+          <p className="text-muted">Stopped. Run again to see the answer.</p>
+        )}
         {rules && (
           <Answer
             rules={rules}
@@ -122,7 +131,7 @@ export function CompareView({ active, settings }: { active: boolean; settings: S
             careEffect={tested!.careEffect}
           />
         )}
-      </div>
+      </Page>
     </>
   );
 }
@@ -153,82 +162,96 @@ function Answer(props: {
 
   return (
     <>
-      <div className="verdict">
-        <h2>{verdict}</h2>
-        <div className="inline">
-          <span>With</span>
-          <Segmented
-            label="Warm nests"
-            value={nests}
-            options={counts.map((value) => ({ value, name: String(value) }))}
-            onChange={props.onNests}
+      <section className={`${CARD} grid gap-5`}>
+        <h2 className="text-xl font-semibold tracking-tight">{verdict}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-muted">
+            With
+            <Tabs
+              label="Warm nests"
+              value={nests}
+              options={counts.map((value) => ({ value, name: String(value) }))}
+              onChange={props.onNests}
+            />
+            warm nests
+          </div>
+          <Tabs
+            label="What to compare"
+            value={measure}
+            options={Object.entries(MEASURES).map(([value, { name }]) => ({
+              value: value as Measure,
+              name,
+            }))}
+            onChange={props.onMeasure}
           />
-          <span>warm nests</span>
         </div>
-      </div>
-      <div className="inline spread">
-        <h3>{MEASURES[measure].title}</h3>
-        <Segmented
-          label="What to compare"
-          value={measure}
-          options={Object.entries(MEASURES).map(([value, { name }]) => ({
-            value: value as Measure,
-            name,
-          }))}
-          onChange={props.onMeasure}
-        />
-      </div>
-      <div className="ranking">
-        {shown.map(({ policy, value }) => {
-          const width = `${(Math.abs(value[0]) / most) * (negative ? 50 : 100)}%`;
-          const side = value[0] < 0 ? { right: "50%" } : { left: negative ? "50%" : 0 };
-          return (
-            <div key={policy} title={POLICIES[policy].about}>
-              <span>{POLICIES[policy].name}</span>
-              <div className="lane">
-                <div
-                  style={{
-                    width,
-                    ...side,
-                    background: policy === "model" ? "var(--ember)" : "var(--bar)",
-                  }}
-                />
+        <div className="grid gap-2.5">
+          {shown.map(({ policy, value }) => {
+            const width = `${(Math.abs(value[0]) / most) * (negative ? 50 : 100)}%`;
+            const side = value[0] < 0 ? { right: "50%" } : { left: negative ? "50%" : 0 };
+            const model = policy === "model";
+            return (
+              <div
+                key={policy}
+                title={POLICIES[policy].about}
+                className="grid grid-cols-[90px_1fr_90px] items-center gap-4"
+              >
+                <span className={model ? "font-medium" : "text-muted"}>
+                  {POLICIES[policy].name}
+                </span>
+                <div className="relative h-5">
+                  <div
+                    className={`absolute h-full rounded-md transition-[width] duration-300 ${model ? "bg-accent" : "bg-line"}`}
+                    style={{ width, ...side }}
+                  />
+                </div>
+                <span className={`text-right ${model ? "font-medium" : "text-muted"}`}>
+                  {range(value)}
+                </span>
               </div>
-              <b>{range(value)}</b>
-            </div>
-          );
-        })}
-      </div>
-      <h3>With more or fewer nests</h3>
-      <LineChart
-        label={MEASURES[measure].title}
-        height={270}
-        names
-        x={[0, Math.max(...counts)]}
-        xName="Warm nests"
-        format={(value) => String(Number(value.toFixed(1)))}
-        series={RULES.map((policy) => ({
-          name: POLICIES[policy].name,
-          ...STYLES[policy],
-          points: counts.map((count) => [count, find(policy, count)[measure][0]]),
-          margins: counts.map((count) => find(policy, count)[measure][1]),
-        }))}
-      />
-      <p className="muted">
-        This assumes a warm nest saves {percent(props.careEffect)} of the frail eggs. The data
-        cannot confirm that number. Change it under Settings in the hatchery.
-      </p>
-      <details>
-        <summary>All numbers</summary>
-        <table>
-          <thead>
+            );
+          })}
+        </div>
+        <p className={SMALL}>{MEASURES[measure].title}</p>
+      </section>
+      <section className={CARD}>
+        <h3 className={`mb-4 ${TITLE}`}>With more or fewer nests</h3>
+        <LineChart
+          label={MEASURES[measure].title}
+          height={250}
+          names
+          x={[0, Math.max(...counts)]}
+          xName="Warm nests"
+          format={(value) => String(Number(value.toFixed(1)))}
+          series={RULES.map((policy) => ({
+            name: POLICIES[policy].name,
+            ...STYLES[policy],
+            points: counts.map((count) => [count, find(policy, count)[measure][0]]),
+            margins: counts.map((count) => find(policy, count)[measure][1]),
+          }))}
+        />
+        <p className={`mt-4 ${SMALL}`}>
+          This assumes a warm nest saves {percent(props.careEffect)} of the frail eggs. The data
+          cannot confirm that number. Change it under Settings in the hatchery.
+        </p>
+      </section>
+      <details className={CARD}>
+        <summary className="text-muted hover:text-text">All numbers</summary>
+        <table className="mt-3 w-full text-left">
+          <thead className="text-[13px] text-faint">
             <tr>
-              <th>Warm nests</th>
-              <th>Who gets them</th>
-              <th>Saved per 100</th>
-              <th>Coins gained a day</th>
-              <th>Coins a day</th>
-              <th>Nests on frail eggs</th>
+              {[
+                "Nests",
+                "Go to",
+                "Saved per 100",
+                "Coins gained",
+                "Coins a day",
+                "On frail eggs",
+              ].map((name) => (
+                <th key={name} className="py-2 font-normal">
+                  {name}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -237,7 +260,7 @@ function Answer(props: {
               .map((rule) => (
                 <tr
                   key={rule.policy + rule.nests}
-                  className={rule.policy === "model" ? "strong" : undefined}
+                  className={`border-t border-border [&>td]:py-2 ${rule.policy === "model" ? "font-medium" : "text-muted"}`}
                 >
                   <td>{rule.nests}</td>
                   <td>{POLICIES[rule.policy].name}</td>

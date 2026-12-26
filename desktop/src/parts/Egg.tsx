@@ -29,28 +29,28 @@ const PATTERNS = [
   </g>,
 ];
 
-export const Egg = memo(function Egg(props: { color: string; shell: number; progress: number }) {
+export const Egg = memo(function Egg(props: {
+  color: string;
+  shell: number;
+  progress: number;
+  className?: string;
+}) {
   // The shell opens during the last two days.
   const opening = Math.max(0, (props.progress - 0.85) / 0.15);
   return (
-    <svg viewBox="0 0 100 120" className={opening > 0 ? "egg hatching" : "egg"} aria-hidden>
-      <path d={OUTLINE} fill={props.color} />
-      <g fill="var(--pattern)" stroke="var(--pattern)" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      viewBox="0 0 100 120"
+      className={`block origin-[50%_95%] ${props.className ?? ""} ${opening > 0 ? "animate-wobble" : ""}`}
+      aria-hidden
+    >
+      <path d={OUTLINE} fill={props.color} className="transition-[fill] duration-300" />
+      <g fill="var(--shade)" stroke="var(--shade)" strokeLinecap="round" strokeLinejoin="round">
         {PATTERNS[props.shell]}
       </g>
       <path
         d="M50 115C27 115 9 99 9 73C9 68 10 62 11 57C16 88 40 104 84 98C76 109 64 115 50 115Z"
-        fill="var(--pattern)"
+        fill="var(--shade)"
         opacity="0.55"
-      />
-      <ellipse
-        cx="34"
-        cy="38"
-        rx="8"
-        ry="14"
-        transform="rotate(24 34 38)"
-        fill="#fff"
-        opacity="0.42"
       />
       {opening > 0 && (
         <path
@@ -58,7 +58,7 @@ export const Egg = memo(function Egg(props: { color: string; shell: number; prog
           pathLength={1}
           strokeDasharray={`${opening} 1`}
           fill="none"
-          stroke="var(--panel)"
+          stroke="var(--surface)"
           strokeWidth="6"
           strokeLinejoin="round"
         />
@@ -68,11 +68,11 @@ export const Egg = memo(function Egg(props: { color: string; shell: number; prog
 });
 
 /** What came out: a dragon in its shell, a sleepy one if it is frail, or a closed egg. */
-export function Hatchling({ outcome }: { outcome: number }) {
+export function Hatchling({ outcome, className }: { outcome: number; className?: string }) {
   const color = COLORS[outcome];
   if (outcome === 2) {
     return (
-      <svg viewBox="0 0 100 100" className="hatchling" aria-hidden>
+      <svg viewBox="0 0 100 100" className={`block ${className ?? ""}`} aria-hidden>
         <path transform="translate(10 4) scale(.8)" d={OUTLINE} fill={color} />
         <g fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round">
           <path d="M32 58q6 6 12 0M56 58q6 6 12 0" />
@@ -82,7 +82,7 @@ export function Hatchling({ outcome }: { outcome: number }) {
   }
   const frail = outcome === 1;
   return (
-    <svg viewBox="0 0 100 100" className="hatchling" aria-hidden>
+    <svg viewBox="0 0 100 100" className={`block ${className ?? ""}`} aria-hidden>
       <g fill={color}>
         {!frail && <path d="M22 62L2 38L10 70ZM78 62L98 38L90 70Z" />}
         <path d="M34 26L26 6L46 20ZM66 26L74 6L54 20Z" opacity="0.75" />
@@ -116,13 +116,17 @@ export function Hatchling({ outcome }: { outcome: number }) {
   );
 }
 
-export function Nest({ warm }: { warm: boolean }) {
+export function Nest({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 100 60" className={warm ? "nest warm" : "nest"} aria-hidden>
-      <path d="M4 12C10 48 28 58 50 58C72 58 90 48 96 12C82 26 18 26 4 12Z" fill="var(--straw)" />
-      <g fill="none" stroke="var(--straw-dark)" strokeWidth="2.5" strokeLinecap="round">
-        <path d="M14 28L40 36M22 42L56 34M48 48L82 30M62 52L78 42M34 52L50 44" />
-      </g>
+    <svg viewBox="0 0 100 60" className={`block ${className ?? ""}`} aria-hidden>
+      <path d="M4 12C10 48 28 58 50 58C72 58 90 48 96 12C82 26 18 26 4 12Z" fill="var(--nest)" />
+      <path
+        d="M14 28L40 36M22 42L56 34M48 48L82 30M62 52L78 42M34 52L50 44"
+        fill="none"
+        stroke="var(--twig)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

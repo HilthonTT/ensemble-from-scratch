@@ -11,8 +11,8 @@ import {
   type Tree,
   type TreeNode,
 } from "../api";
-import { Header, Loading } from "../parts/Controls";
-import { Legend, ShareBars } from "../parts/Shares";
+import { BUTTON, CARD, Header, ICON, Loading, SMALL, TITLE } from "../parts/Controls";
+import { Dot, Legend, ShareBars } from "../parts/Shares";
 
 const share = (counts: Shares) => {
   const total = counts.reduce((a, b) => a + b) || 1;
@@ -43,6 +43,8 @@ export function TreeView(props: {
     props.onTree((tree + step + forest.trees.length) % forest.trees.length);
   };
   if (!view) return <Loading text="Opening the tree…" />;
+  const crumb =
+    "h-7 rounded-pill bg-raised px-3 text-[13px] text-muted enabled:hover:bg-hover enabled:hover:text-text disabled:bg-accent-bg disabled:text-accent-fg";
   return (
     <>
       <Header
@@ -50,35 +52,36 @@ export function TreeView(props: {
         about={`Right ${percent(forest.alone[tree])} of the time by itself`}
       >
         <Legend />
-        <div className="pager">
-          <button
-            className="icon"
-            onClick={() => turn(-1)}
-            aria-label="Previous tree"
-            title="Previous tree"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button className="icon" onClick={() => turn(1)} aria-label="Next tree" title="Next tree">
-            <ChevronRight size={18} />
-          </button>
-        </div>
-        <button onClick={props.onBack}>
-          <ArrowLeft size={16} />
+        <button
+          className={`${ICON} ml-3`}
+          onClick={() => turn(-1)}
+          aria-label="Previous tree"
+          title="Previous tree"
+        >
+          <ChevronLeft size={17} />
+        </button>
+        <button className={ICON} onClick={() => turn(1)} aria-label="Next tree" title="Next tree">
+          <ChevronRight size={17} />
+        </button>
+        <button className={BUTTON} onClick={props.onBack}>
+          <ArrowLeft size={15} />
           All trees
         </button>
       </Header>
-      <div className="hatchery">
-        <div className="hatchery-main tree-main">
-          <div className="crumbs">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-4 pr-5 pl-8">
+        <div className="-mr-3 min-h-0 overflow-y-auto pr-1 pb-8 [scrollbar-gutter:stable]">
+          <div className="mb-4 flex min-h-7 flex-wrap items-center gap-1.5">
             {path.length === 0 ? (
-              <p className="muted">Click a question to see what comes after it.</p>
+              <p className={SMALL}>Click a question to see what comes after it.</p>
             ) : (
-              <button onClick={() => setPath([])}>First question</button>
+              <button className={crumb} onClick={() => setPath([])}>
+                First question
+              </button>
             )}
             {view.crumbs.map((step, i) => (
               <button
                 key={i}
+                className={crumb}
                 disabled={i + 1 === path.length}
                 onClick={() => setPath(path.slice(0, i + 1))}
               >
@@ -86,11 +89,14 @@ export function TreeView(props: {
               </button>
             ))}
           </div>
-          <div className="nodes">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
             {view.levels.map((level, depth) => (
-              <div key={depth} className="level">
+              <div key={depth} className="flex">
                 {level.map((node, i) => (
-                  <div key={i} className="slot">
+                  <div
+                    key={i}
+                    className="relative flex min-w-0 flex-1 items-start justify-center px-1.5"
+                  >
                     {depth > 0 && node && <Link yes={i % 2 === 0} followed={node.followed} />}
                     {node && (
                       <Node
@@ -104,12 +110,19 @@ export function TreeView(props: {
             ))}
           </div>
         </div>
-        <aside className="side">
-          <div className="panel-title">
-            <h2>Follow egg {egg + 1}</h2>
-            <button onClick={() => setEgg((egg + 1) % forest.testEggs)}>Next egg</button>
-          </div>
-          <Story view={view} />
+        <aside className="min-h-0 overflow-y-auto pr-1 pb-8 [scrollbar-gutter:stable]">
+          <section className={`${CARD} grid gap-4`}>
+            <div className="flex items-center justify-between">
+              <h2 className={TITLE}>Follow egg {egg + 1}</h2>
+              <button
+                className={`${BUTTON} -my-1`}
+                onClick={() => setEgg((egg + 1) % forest.testEggs)}
+              >
+                Next egg
+              </button>
+            </div>
+            <Story view={view} />
+          </section>
         </aside>
       </div>
     </>
@@ -119,14 +132,23 @@ export function TreeView(props: {
 /** The curve from a node down to one of its two children. */
 function Link({ yes, followed }: { yes: boolean; followed: boolean }) {
   return (
-    <div className={`link ${yes ? "yes" : "no"}${followed ? " followed" : ""}`}>
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
+    <div className={`absolute bottom-full h-10 w-1/2 ${yes ? "left-1/2" : "right-1/2"}`}>
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className={`size-full overflow-visible fill-none ${followed ? "stroke-accent-line stroke-[2.5]" : "stroke-line stroke-[1.5]"}`}
+        aria-hidden
+      >
         <path
           d={yes ? "M100 0C100 24 0 14 0 40" : "M0 0C0 24 100 14 100 40"}
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <span>{yes ? "yes" : "no"}</span>
+      <span
+        className={`absolute bottom-0.5 text-xs text-faint ${yes ? "right-full mr-2" : "left-full ml-2"}`}
+      >
+        {yes ? "yes" : "no"}
+      </span>
     </div>
   );
 }
@@ -134,16 +156,20 @@ function Link({ yes, followed }: { yes: boolean; followed: boolean }) {
 function Node({ node, open }: { node: TreeNode; open?: () => void }) {
   const { question } = node;
   const total = node.counts.reduce((a, b) => a + b);
-  const className = `node${node.followed ? " followed" : ""}`;
+  const className = `w-full max-w-[280px] rounded-xl border bg-surface p-3 text-left ${
+    node.followed ? "border-accent-line" : "border-border"
+  }`;
   if (!question) {
     const answer = likely(node.counts);
     return (
-      <div className={`${className} leaf`}>
-        <i style={{ background: COLORS[answer] }} />
-        <strong>{CLASSES[answer]}</strong>
-        <span>
-          {percent(node.counts[answer] / total)} of {total} eggs
-        </span>
+      <div className={className}>
+        <p className="flex items-center gap-2 font-medium">
+          <Dot color={COLORS[answer]} />
+          {CLASSES[answer]}
+        </p>
+        <p className="text-xs text-faint">
+          {percent(node.counts[answer] / total)} of the eggs here
+        </p>
       </div>
     );
   }
@@ -151,27 +177,37 @@ function Node({ node, open }: { node: TreeNode; open?: () => void }) {
   const most = Math.max(...question.bins.map((bin) => bin.reduce((a, b) => a + b)), 1);
   const content = (
     <>
-      <strong>{column}</strong>
-      <span>
+      <p className="truncate font-medium max-[1200px]:whitespace-normal">{column}</p>
+      <p className="text-xs whitespace-nowrap text-faint max-[1200px]:whitespace-normal">
         at most {limit}? · {total} eggs
-      </span>
-      <div className="histogram" title={`Gini impurity ${node.gini.toFixed(2)}`}>
+      </p>
+      <div
+        className="relative mt-3 flex h-[68px] gap-0.5 border-b border-line"
+        title={`Gini impurity ${node.gini.toFixed(2)}`}
+      >
         {question.bins.map((bin, i) => (
-          <div key={i}>
+          <div key={i} className="flex flex-1 flex-col-reverse gap-px">
             {bin.map((count, label) => (
               <div
                 key={label}
+                className={count > 0 ? "last:rounded-t-[2px]" : "hidden"}
                 style={{ height: `${(100 * count) / most}%`, background: COLORS[label] }}
               />
             ))}
           </div>
         ))}
-        <div className="split" style={{ left: percent2(question.split) }} />
+        <div
+          className="absolute -top-1 bottom-0 -ml-px w-0.5 bg-text"
+          style={{ left: place(question.split) }}
+        />
         {question.egg !== null && (
-          <div className="marker" style={{ left: percent2(question.egg) }} />
+          <div
+            className="absolute top-full -ml-1.5 border-6 border-t-0 border-transparent border-b-accent-line"
+            style={{ left: place(question.egg) }}
+          />
         )}
       </div>
-      <div className="ends">
+      <div className="mt-1 flex justify-between text-xs text-faint">
         <span>{question.low}</span>
         <span>{question.high}</span>
       </div>
@@ -179,13 +215,17 @@ function Node({ node, open }: { node: TreeNode; open?: () => void }) {
   );
   if (!open) return <div className={className}>{content}</div>;
   return (
-    <button className={className} onClick={open} title="Look closer">
+    <button
+      className={`${className} transition-colors duration-150 hover:bg-raised`}
+      onClick={open}
+      title="Look closer"
+    >
       {content}
     </button>
   );
 }
 
-const percent2 = (part: number) => `${(100 * part).toFixed(2)}%`;
+const place = (part: number) => `${(100 * part).toFixed(2)}%`;
 
 /** The way of one egg in words. */
 function Story({ view }: { view: Tree }) {
@@ -193,36 +233,38 @@ function Story({ view }: { view: Tree }) {
   const right = egg.answer === egg.really;
   return (
     <>
-      <p className="muted">
+      <p className={SMALL}>
         A new egg answers one question after the other, until it reaches an answer.
       </p>
-      <ol className="story">
+      <ol className="grid gap-1.5">
         {egg.steps.map((step, i) => {
           const [column, limit] = step.question.split(" ≤ ");
           return (
-            <li key={i}>
-              {column}
-              <span>
-                <b>{step.value}</b> {step.yes ? "≤" : ">"} {limit}
+            <li key={i} className="flex justify-between">
+              <span className="text-muted">{column}</span>
+              <span className="text-faint">
+                <b className="font-medium text-text">{step.value}</b> {step.yes ? "≤" : ">"} {limit}
               </span>
             </li>
           );
         })}
-        <li className="end">
-          <i style={{ background: COLORS[egg.leaf] }} />
-          This tree says <b>{CLASSES[egg.leaf]}</b>
-        </li>
       </ol>
-      <section>
-        <h3>All 100 trees voted</h3>
-        <ShareBars shares={share(egg.votes)} />
-        <p className={right ? "result right" : "result wrong"}>
-          {right ? <Check size={16} /> : <X size={16} />}
-          {right
-            ? `The forest says ${CLASSES[egg.answer]}, and that is right.`
-            : `The forest says ${CLASSES[egg.answer]}, but it became ${CLASSES[egg.really]}.`}
-        </p>
-      </section>
+      <p className="flex items-center gap-2 rounded-xl bg-raised px-3.5 py-2.5">
+        <Dot color={COLORS[egg.leaf]} />
+        This tree says <b className="-ml-1 font-medium">{CLASSES[egg.leaf]}</b>
+      </p>
+      <h3 className={`mt-1 ${TITLE}`}>All 100 trees voted</h3>
+      <ShareBars shares={share(egg.votes)} />
+      <p className="flex gap-2 text-muted">
+        {right ? (
+          <Check size={16} className="mt-0.5 shrink-0 text-thriving" />
+        ) : (
+          <X size={16} className="mt-0.5 shrink-0 text-danger" />
+        )}
+        {right
+          ? `The forest says ${CLASSES[egg.answer]}, and that is right.`
+          : `The forest says ${CLASSES[egg.answer]}, but it became ${CLASSES[egg.really]}.`}
+      </p>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Dot } from "./Shares";
 
 /** The width of an element, also after the window changes. */
 export function useWidth() {
@@ -86,11 +87,12 @@ export function LineChart(props: {
   const at = hover === null ? undefined : longest[hover]?.[0];
 
   return (
-    <div className="chart" ref={ref}>
+    <div className="relative w-full" ref={ref}>
       {width > 0 && (
         <svg
           width={width}
           height={height}
+          className="block fill-faint text-xs"
           role="img"
           aria-label={props.label}
           onPointerMove={move}
@@ -103,7 +105,7 @@ export function LineChart(props: {
                 x2={width - right}
                 y1={up(y)}
                 y2={up(y)}
-                className={y === 0 ? "zero" : "grid"}
+                className={y === 0 ? "stroke-line" : "stroke-border"}
               />
               <text x={left - 8} y={up(y) + 4} textAnchor="end">
                 {format(y)}
@@ -158,7 +160,7 @@ export function LineChart(props: {
                 strokeDasharray={line.dash}
                 strokeLinecap="round"
               />
-              <text x={width - right + 31} y={y + 4} className="line-name">
+              <text x={width - right + 31} y={y + 4} className="fill-text text-xs font-medium">
                 {line.name}
               </text>
             </g>
@@ -169,24 +171,24 @@ export function LineChart(props: {
               x2={across(at)}
               y1={top}
               y2={height - bottom}
-              className="crosshair"
+              className="stroke-faint [stroke-dasharray:3_3]"
             />
           )}
         </svg>
       )}
       {at !== undefined && (
         <Tip x={across(at)} width={width}>
-          <strong>
+          <strong className="font-medium">
             {props.xName} {Number(at.toFixed(1))}
           </strong>
           {series.map((line) => {
             const point = line.points.find(([x]) => x === at);
             return (
               point && (
-                <span key={line.name}>
-                  <i style={{ background: line.color }} />
+                <span key={line.name} className="flex items-center gap-2 text-muted">
+                  <Dot color={line.color} />
                   {line.name}
-                  <b>{format(point[1])}</b>
+                  <b className="ml-auto pl-4 font-medium text-text">{format(point[1])}</b>
                 </span>
               )
             );
@@ -200,7 +202,10 @@ export function LineChart(props: {
 function Tip({ x, width, children }: { x: number; width: number; children: ReactNode }) {
   const side = x > width / 2 ? { right: width - x + 12 } : { left: x + 12 };
   return (
-    <div className="tip" style={side}>
+    <div
+      className="pointer-events-none absolute top-1 z-10 grid gap-1 rounded-xl border border-border bg-raised px-3 py-2 text-xs whitespace-nowrap shadow-lg"
+      style={side}
+    >
       {children}
     </div>
   );

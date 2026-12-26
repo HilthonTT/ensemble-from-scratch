@@ -2,7 +2,7 @@ import { Pause, Play } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { api, percent, type Branch, type Forest } from "../api";
 import { LineChart } from "../parts/Chart";
-import { Header, Loading, Slider } from "../parts/Controls";
+import { CARD, Header, Loading, Page, PRIMARY, Slider, SMALL, TITLE } from "../parts/Controls";
 import { Legend } from "../parts/Shares";
 import { useTheme } from "../parts/theme";
 import { TreeView } from "./TreeView";
@@ -52,31 +52,29 @@ export function ForestView() {
     values.slice(0, trees).map((value, i) => [i + 1, value] as [number, number]);
   return (
     <>
-      <Header
-        title="Forest"
-        about="100 trees each make a guess, and the forest takes the average. Click a tree to see how it thinks."
-      >
+      <Header title="Forest" about="100 trees vote on every egg. Click one to look inside.">
         <Legend />
         <button
-          className="primary play"
+          className={`${PRIMARY} ml-3 min-w-28`}
           onClick={() => {
             if (full) setGrown(0);
             setPlaying(!playing);
           }}
         >
           {playing ? (
-            <Pause size={16} fill="currentColor" />
+            <Pause size={15} fill="currentColor" />
           ) : (
-            <Play size={16} fill="currentColor" />
+            <Play size={15} fill="currentColor" />
           )}
           {playing ? "Pause" : full ? "Grow again" : "Play"}
         </button>
       </Header>
-      <div className="page">
-        <div className="trees">
+      <Page>
+        <div className={`grid shrink-0 grid-cols-20 !p-3 ${CARD}`}>
           {forest.trees.map((branches, i) => (
             <button
               key={i}
+              className="rounded-lg enabled:hover:bg-hover"
               onClick={() => setTree(i)}
               disabled={grown <= i}
               title={`Tree ${i + 1}: ${percent(forest.alone[i])} right by itself`}
@@ -86,54 +84,63 @@ export function ForestView() {
             </button>
           ))}
         </div>
-        <div className="inline spread">
-          <h3>
-            {trees === 0
-              ? "How often the forest is right"
-              : `With ${trees} ${trees === 1 ? "tree" : "trees"}, the forest is right ${percent(forest.together[trees - 1])} of the time`}
-          </h3>
-          <Slider
-            label="Trees"
-            value={trees}
-            min={0}
-            max={count}
-            onChange={(value) => {
-              setGrown(value);
-              setPlaying(false);
-            }}
+        <section className={CARD}>
+          <div className="mb-4 flex items-center justify-between gap-6">
+            <h3 className={TITLE}>
+              {trees === 0
+                ? "How often the forest is right"
+                : `With ${trees} ${trees === 1 ? "tree" : "trees"}, the forest is right ${percent(forest.together[trees - 1])} of the time`}
+            </h3>
+            <div className="w-56">
+              <Slider
+                label="Trees"
+                value={trees}
+                min={0}
+                max={count}
+                onChange={(value) => {
+                  setGrown(value);
+                  setPlaying(false);
+                }}
+              />
+            </div>
+          </div>
+          <LineChart
+            label="Accuracy after each tree"
+            height={240}
+            names
+            x={[0, count]}
+            y={[0.6, 0.85]}
+            floor
+            xName="Trees"
+            format={percent}
+            series={[
+              {
+                name: "Forest",
+                color: "var(--accent-line)",
+                width: 3,
+                points: points(forest.together),
+              },
+              {
+                name: "Out-of-bag",
+                color: "var(--muted)",
+                dash: "5 5",
+                points: points(forest.outOfBag),
+              },
+              {
+                name: "Each tree alone",
+                color: "var(--faint)",
+                width: 1.5,
+                points: points(forest.alone),
+              },
+            ]}
           />
-        </div>
-        <LineChart
-          label="Accuracy after each tree"
-          height={270}
-          names
-          x={[0, count]}
-          y={[0.6, 0.85]}
-          floor
-          xName="Trees"
-          format={percent}
-          series={[
-            { name: "Forest", color: "var(--ember)", width: 3, points: points(forest.together) },
-            {
-              name: "Out-of-bag",
-              color: "var(--ink-2)",
-              dash: "5 5",
-              points: points(forest.outOfBag),
-            },
-            {
-              name: "Each tree alone",
-              color: "var(--ink-3)",
-              width: 1.5,
-              points: points(forest.alone),
-            },
-          ]}
-        />
-        <p className="muted">
-          Measured on {forest.testEggs} eggs the forest has never seen. One tree is easily fooled,
-          but the trees make different mistakes, so together they do better. The dashed line needs
-          no new eggs: it lets only the trees vote that did not learn from an egg.
-        </p>
-      </div>
+          <p className={`mt-4 ${SMALL}`}>
+            Measured on {forest.testEggs} eggs the forest has never seen. One tree is easily fooled,
+            but the trees make different mistakes, so together they do better. The dashed line needs
+            no new eggs: it lets only the trees vote that did not learn from an egg.
+          </p>
+        </section>
+      </Page>
     </>
   );
 }
@@ -181,5 +188,5 @@ const Drawing = memo(function Drawing({ branches, grown }: { branches: Branch[];
     for (const bud of buds) bud();
   }, [branches, grown, theme]);
 
-  return <canvas ref={canvas} />;
+  return <canvas ref={canvas} className="block w-full" />;
 });
