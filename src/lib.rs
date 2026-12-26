@@ -7,6 +7,7 @@ pub mod forest;
 pub mod knn;
 pub mod logistic;
 pub mod metrics;
+pub mod network;
 pub mod rng;
 pub mod sim;
 pub mod tree;
