@@ -9,6 +9,7 @@ Everything here is written from scratch in `src/`, without dependencies. Each se
 - [Nearest neighbors](#nearest-neighbors)
 - [Neural network](#neural-network)
 - [Missing scores and the ensemble](#missing-scores-and-the-ensemble)
+- [Explaining a guess](#explaining-a-guess)
 - [Measuring the models](#measuring-the-models)
 - [Making up new eggs](#making-up-new-eggs)
 - [The hatchery simulation](#the-hatchery-simulation)
@@ -177,6 +178,24 @@ Most incubating eggs miss their later scores. Filling those with averages would 
 
 The final share is the average of the forest and the logistic regression.
 
+## Explaining a guess
+
+`src/explain.rs`
+
+Click an egg in the hatchery to see which of its scores and traits led to the guess.
+
+The explanation starts from what the model says about other eggs, and turns them into this egg one value at a time. Each time the shares move, the value that was just filled in gets the credit. The order matters, as a score can say less once you know another. So the order is random, and the credit is the average over 200 other eggs, each in two opposite orders. These averages are **Shapley values**.
+
+- **They add up.** The share of an average egg plus all effects is exactly the share of this egg.
+- **They work for any model.** Only its answers are needed, so the forest with its logistic regression and the neural network are explained in the same way.
+- **Missing scores stay missing**, in the other eggs too. An egg with four checks is only compared with what the model says after four checks.
+
+An effect says what moved the *model*, not what causes an egg to be frail. The other eggs also get mixed with this one, and some of those mixes would never exist.
+
+**Try other scores** asks the model about the same egg with scores you choose.
+
+![An egg that the model gives 81% Frail, with the scores that moved the guess up and down](images/egg.png)
+
 ## Measuring the models
 
 `src/metrics.rs`, `src/evaluate.rs`
@@ -266,7 +285,7 @@ with $e = 0.7$ and $W = 5$ by default. After $W$ days the egg makes room for ano
 
 Here $d$ is the number of warm days the egg can still get. The model has to choose between acting early on a guess, and waiting for more scores until it may be too late.
 
-![The Hatchery screen, with eggs in warm nests, waiting eggs, hatchlings and the coins over time](images/hatchery.png)
+![The Hatchery screen, with eggs in warm nests, waiting eggs, hatchlings, and a chart of how the learner gets better](images/hatchery.png)
 
 ### Learning on the job
 

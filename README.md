@@ -56,20 +56,29 @@ npm run tauri dev       # open the desktop app
 npm run tauri build     # make an installer
 ```
 
-Everything else only needs Rust 1.85 or newer.
+Everything else only needs Rust 1.88 or newer.
 
 ```sh
+cargo run               # test the model, save output/predictions.csv
+cargo run -- why 7003   # show what led to the prediction of an egg
 cargo run -- simulate   # compare the rules for handing out nests
 cargo run -- evaluate   # compare the models with cross-validation, takes a moment
-cargo run --release --example learner   # see how the learner gets better
-cargo run               # print the results, save output/predictions.csv
 cargo run -- watch      # open the terminal app (Linux or macOS, 80x24 or larger)
+cargo run -- help       # show every command and option
 cargo test              # run the tests
+```
+
+You can change an egg, or the world it is in:
+
+```sh
+cargo run -- why 7003 heartbeat-rhythm=4 shell-pattern=cracked
+cargo run -- simulate --nests 10 --drift 1 --days 300
+cargo run --release --example learner   # see how the learner gets better
 ```
 
 The desktop app has four screens, in light and dark. Switch with `1` to `4`.
 
-- **Hatchery** runs day by day. Eggs take the color of their likely outcome, paler when unsure. Choose who gets the warm nests, and the same eggs play again under that rule. Click an egg to follow it, and press `space` to pause. A chart shows how the learner gets better.
+- **Hatchery** runs day by day. Eggs take the color of their likely outcome, paler when unsure. Choose who gets the warm nests, and the same eggs play again under that rule. Click an egg to see why it got its guess, then try other scores. Press `space` to pause. A chart shows how the learner gets better.
 - **Compare** runs hundreds of hatcheries to see which rule works best.
 - **Forest** grows all 100 trees. Click one to see its questions, and the way of one egg.
 - **Accuracy** compares the models, their mistakes and what they look at.
