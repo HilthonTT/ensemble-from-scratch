@@ -14,6 +14,8 @@ use std::sync::Arc;
 const POINTS: usize = 80;
 /// Hatchlings in the list of the newest.
 const NEWEST: usize = 8;
+/// Eggs per point in the chart of the learner.
+const LESSON: usize = 50;
 
 /// The settings as the window knows them.
 #[derive(Clone, Deserialize)]
@@ -59,6 +61,7 @@ pub fn policy_name(policy: Policy) -> &'static str {
         Policy::Random => "random",
         Policy::Oldest => "oldest",
         Policy::Model => "model",
+        Policy::Learner => "learner",
         Policy::Perfect => "perfect",
     }
 }
@@ -103,6 +106,8 @@ pub struct Snapshot {
     judged: Vec<(usize, usize)>,
     newest: Vec<Hatched>,
     coins: Vec<(f64, f64)>,
+    /// Eggs hatched, then how often the learner and the model were right about the last ones.
+    learning: Vec<(usize, f64, f64)>,
 }
 
 /// What the overview shows of an egg.
@@ -174,10 +179,16 @@ impl Hatchery {
     pub fn snapshot(&self) -> Snapshot {
         let simulation = &self.simulation;
         let totals = &simulation.totals;
+        let by_learner = simulation.config.policy == Policy::Learner;
         let eggs = simulation.eggs.values().map(|egg| SmallEgg {
             id: egg.id,
             nest: egg.nest,
-            shares: *egg.shares(),
+            // The colors show what the one who chooses thinks.
+            shares: if by_learner {
+                egg.learner
+            } else {
+                *egg.shares()
+            },
             progress: egg.progress(simulation.now),
             shell: egg.known[CHECKS] as usize,
         });
@@ -210,6 +221,20 @@ impl Hatchery {
                 })
                 .collect(),
             coins,
+            learning: totals
+                .last_guesses
+                .as_chunks::<LESSON>()
+                .0
+                .iter()
+                .enumerate()
+                .map(|(i, eggs)| {
+                    let share = |who: usize| {
+                        let right = eggs.iter().filter(|guesses| guesses[who]).count();
+                        right as f64 / LESSON as f64
+                    };
+                    ((i + 1) * LESSON, share(0), share(1))
+                })
+                .collect(),
         }
     }
 
