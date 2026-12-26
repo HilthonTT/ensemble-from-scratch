@@ -1,9 +1,13 @@
 //! The hatchery that runs on the first screen.
 
-use crate::world::{self, TREES, World};
+use crate::{
+    forest::number,
+    world::{self, TREES, World},
+};
 use decision_simulator::{
-    data::{CHECKS, Row, SHELL_PATTERNS, Shares},
+    data::{self, CHECKS, Row, SHELL_PATTERNS, Shares},
     ensemble::Ensemble,
+    explain::explain,
     rng::Rng,
     sim::hatchery::{Config, DAYS_TO_HATCH, Egg, Policy, Simulation, Vendor},
 };
@@ -16,6 +20,8 @@ const POINTS: usize = 80;
 const NEWEST: usize = 8;
 /// Eggs per point in the chart of the learner.
 const LESSON: usize = 50;
+/// Eggs that a guess is compared with to explain it.
+const OTHERS: usize = 200;
 
 /// The settings as the window knows them.
 #[derive(Clone, Deserialize)]
@@ -144,6 +150,28 @@ pub struct EggView {
     opinions: Vec<(f64, Shares)>,
     outcome: Option<usize>,
     saved: bool,
+    /// Every score, empty if it is not known.
+    scores: Vec<Option<f64>>,
+}
+
+/// Why an egg got its guess.
+#[derive(Serialize)]
+pub struct Why {
+    /// What an average egg gets, with the same checks done.
+    usual: Shares,
+    shares: Shares,
+    /// Everything that is known about the egg. All effects together lead from usual to shares.
+    reasons: Vec<Reason>,
+}
+
+#[derive(Serialize)]
+struct Reason {
+    column: usize,
+    name: String,
+    value: String,
+    /// The average, for a number.
+    usual: Option<String>,
+    effect: Shares,
 }
 
 pub struct Hatchery {
@@ -246,12 +274,65 @@ impl Hatchery {
     }
 
     pub fn egg(&self, id: u32) -> Option<EggView> {
+        let (egg, outcome) = self.find(id)?;
+        Some(self.view(egg, outcome))
+    }
+
+    /// An egg, and what came out if it has hatched.
+    fn find(&self, id: u32) -> Option<(&Egg, Option<usize>)> {
         if let Some(egg) = self.simulation.eggs.get(&id) {
-            return Some(self.view(egg, None));
+            return Some((egg, None));
         }
         let mut hatchlings = self.simulation.hatchlings.iter().rev();
         let hatchling = hatchlings.find(|hatchling| hatchling.egg.id == id)?;
-        Some(self.view(&hatchling.egg, Some(hatchling.outcome)))
+        Some((&hatchling.egg, Some(hatchling.outcome)))
+    }
+
+    /// Asks the one from `shares` about any egg.
+    fn guess(&self, features: &[f64]) -> Shares {
+        if self.by_learner() {
+            self.simulation.learner.shares(features)
+        } else {
+            self.simulation.model.shares(features)
+        }
+    }
+
+    pub fn why(&self, world: &World, id: u32) -> Option<Why> {
+        let egg = &self.find(id)?.0.known;
+        let others = &world.hatched[..OTHERS];
+        let explanation = explain(egg, others, &mut Rng::new(id), |egg| self.guess(egg));
+        let reasons = explanation.effects.into_iter().map(|(column, effect)| {
+            let (value, usual) = match data::options(column) {
+                Some(names) => (names[egg[column] as usize].to_owned(), None),
+                None => {
+                    let usual = format!("{:.1}", world.averages[column]);
+                    (number(egg[column]), Some(usual))
+                }
+            };
+            Reason {
+                column,
+                name: world.columns[column].clone(),
+                value,
+                usual,
+                effect,
+            }
+        });
+        Some(Why {
+            usual: explanation.usual,
+            shares: self.guess(egg),
+            reasons: reasons.collect(),
+        })
+    }
+
+    /// The guess if this egg had other scores. Checks that are not done stay that way.
+    pub fn what_if(&self, id: u32, scores: &[Option<f64>]) -> Option<Shares> {
+        let mut egg = self.find(id)?.0.known.clone();
+        for (known, score) in egg[..CHECKS].iter_mut().zip(scores) {
+            if let (false, Some(score)) = (known.is_nan(), score) {
+                *known = score.clamp(1.0, 10.0);
+            }
+        }
+        Some(self.guess(&egg))
     }
 
     fn view(&self, egg: &Egg, outcome: Option<usize>) -> EggView {
@@ -275,6 +356,9 @@ impl Hatchery {
                 .collect(),
             outcome,
             saved: outcome.is_some_and(|outcome| outcome != egg.fate),
+            scores: (egg.known[..CHECKS].iter())
+                .map(|score| (!score.is_nan()).then_some(*score))
+                .collect(),
         }
     }
 }

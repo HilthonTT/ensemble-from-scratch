@@ -7,8 +7,9 @@ pub mod models;
 pub mod world;
 
 use compare::{Comparison, Progress, Rule};
+use decision_simulator::data::Shares;
 use forest::{ForestView, TreeView};
-use hatchery::{EggView, Hatchery, Settings, Snapshot};
+use hatchery::{EggView, Hatchery, Settings, Snapshot, Why};
 use models::{DecisionMap, ModelsView};
 use std::sync::{Mutex, OnceLock};
 use tauri::State;
@@ -58,6 +59,14 @@ impl App {
 
     pub fn egg(&self, id: u32) -> Option<EggView> {
         self.with_hatchery(|hatchery| hatchery.egg(id))
+    }
+
+    pub fn why(&self, id: u32) -> Option<Why> {
+        self.with_hatchery(|hatchery| hatchery.why(self.world(), id))
+    }
+
+    pub fn what_if(&self, id: u32, scores: &[Option<f64>]) -> Option<Shares> {
+        self.with_hatchery(|hatchery| hatchery.what_if(id, scores))
     }
 
     pub fn forest(&self) -> ForestView {
@@ -113,6 +122,16 @@ fn egg(app: State<App>, id: u32) -> Option<EggView> {
 }
 
 #[tauri::command(async)]
+fn why(app: State<App>, id: u32) -> Option<Why> {
+    app.why(id)
+}
+
+#[tauri::command(async)]
+fn what_if(app: State<App>, id: u32, scores: Vec<Option<f64>>) -> Option<Shares> {
+    app.what_if(id, &scores)
+}
+
+#[tauri::command(async)]
 fn forest(app: State<App>) -> ForestView {
     app.forest()
 }
@@ -155,6 +174,8 @@ pub fn run() {
             tick,
             configure,
             egg,
+            why,
+            what_if,
             forest,
             tree,
             models,

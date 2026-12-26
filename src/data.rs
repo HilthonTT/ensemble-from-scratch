@@ -111,6 +111,16 @@ fn position(options: &[&str], cell: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("'{cell}' is not one of the {options:?}"))
 }
 
+/// The names behind the numbers of a column, if it has any.
+pub fn options(column: usize) -> Option<[&'static str; 4]> {
+    match column.checked_sub(CHECKS)? {
+        0 => Some(SHELL_PATTERNS),
+        1 => Some(NEST_BONDS),
+        4 => Some(YOLK_GLOWS),
+        _ => None,
+    }
+}
+
 /// Turns the checkup scores and traits of one egg into numbers.
 fn encode(checks: &[String], traits: &[String]) -> Result<Vec<f64>, Box<dyn Error>> {
     let mut features = Vec::new();

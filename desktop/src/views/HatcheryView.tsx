@@ -10,6 +10,8 @@ import {
   POLICIES,
   whole,
   type EggView,
+  type Shares,
+  type Why,
   type Policy,
   type Settings,
   type SmallEgg,
@@ -31,6 +33,7 @@ import {
 } from "../parts/Controls";
 import { Egg, Hatchling, Nest, shellColor } from "../parts/Egg";
 import { Dot, Legend, ShareBars } from "../parts/Shares";
+import { Reasons, WhatIf } from "../parts/Why";
 
 /** Milliseconds between two looks at the hatchery. */
 const TICK = 100;
@@ -210,7 +213,13 @@ export function HatcheryView({ active, settings, onSettings }: Props) {
           {open ? (
             <SettingsPanel settings={settings} onChange={change} onClose={() => setOpen(false)} />
           ) : egg ? (
-            <EggPanel egg={egg} onClose={() => setSelected(null)} />
+            <EggPanel
+              key={egg.id}
+              egg={egg}
+              day={Math.floor(snapshot.day)}
+              who={settings.policy === "learner" ? "the learner" : "the model"}
+              onClose={() => setSelected(null)}
+            />
           ) : (
             <Results snapshot={snapshot} onSelect={select} />
           )}
@@ -448,8 +457,36 @@ function Results({ snapshot, onSelect }: { snapshot: Snapshot; onSelect: (id: nu
   );
 }
 
-function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
-  const guess = likely(egg.shares);
+function EggPanel(props: {
+  egg: EggView;
+  /** The learner changes its mind over time, so ask again every day. */
+  day: number;
+  who: string;
+  onClose: () => void;
+}) {
+  const { egg, day, who } = props;
+  const [why, setWhy] = useState<Why | null>(null);
+  const [scores, setScores] = useState<(number | null)[] | null>(null);
+  const [other, setOther] = useState<Shares | null>(null);
+  useEffect(() => {
+    let old = false;
+    api.why(egg.id).then((why) => !old && setWhy(why));
+    return () => {
+      old = true;
+    };
+  }, [egg.id, egg.known, day, who]);
+  useEffect(() => {
+    if (!scores) return setOther(null);
+    let old = false;
+    api.whatIf(egg.id, scores).then((shares) => !old && setOther(shares));
+    return () => {
+      old = true;
+    };
+  }, [egg.id, egg.known, day, who, scores]);
+
+  const shares = other ?? egg.shares;
+  const guess = likely(shares);
+  const learned = why && Math.abs(why.shares[guess] - shares[guess]) > 0.05;
   const hatched = egg.outcome !== null;
   const daysLeft = Math.max(1, Math.round(egg.daysLeft));
   const facts = [
@@ -459,13 +496,13 @@ function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
   ];
   return (
     <section className={`${CARD} grid gap-5`}>
-      <PanelTitle title={`Egg ${egg.id}`} onClose={onClose} />
+      <PanelTitle title={`Egg ${egg.id}`} onClose={props.onClose} />
       <div className="flex items-center gap-4">
-        {hatched ? (
+        {hatched && !scores ? (
           <Hatchling outcome={egg.outcome!} className="w-16 shrink-0" />
         ) : (
           <Egg
-            color={shellColor(egg.shares)}
+            color={shellColor(shares)}
             shell={egg.shellIndex}
             progress={1 - egg.daysLeft / 14}
             className="w-14 shrink-0"
@@ -473,9 +510,9 @@ function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
         )}
         <div>
           <p className="font-medium">
-            {hatched
+            {hatched && !scores
               ? CLASSES[egg.outcome!]
-              : `${CLASSES[guess]}, ${percent(egg.shares[guess])} sure`}
+              : `${CLASSES[guess]}, ${percent(shares[guess])} sure`}
           </p>
           <p className={SMALL}>
             {egg.saved
@@ -486,7 +523,32 @@ function EggPanel({ egg, onClose }: { egg: EggView; onClose: () => void }) {
           </p>
         </div>
       </div>
-      <ShareBars shares={egg.shares} />
+      <ShareBars shares={shares} />
+      {why && scores && (
+        <WhatIf
+          egg={egg}
+          why={why}
+          scores={scores}
+          onChange={setScores}
+          onDone={() => setScores(null)}
+        />
+      )}
+      {why && !scores && (
+        <>
+          <Reasons why={why} guess={guess} who={who} />
+          {learned && (
+            <p className={SMALL}>
+              It has learned more since the last check, so it would now say{" "}
+              {percent(why.shares[guess])}.
+            </p>
+          )}
+          {egg.known > 0 && (
+            <button className={BUTTON} onClick={() => setScores(egg.scores.map(() => null))}>
+              Try other scores
+            </button>
+          )}
+        </>
+      )}
       <div>
         <h3 className={`mb-3 ${TITLE}`}>How the guess changed</h3>
         <LineChart

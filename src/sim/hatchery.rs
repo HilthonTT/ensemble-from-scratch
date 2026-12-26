@@ -223,7 +223,7 @@ pub struct Totals {
 pub struct Simulation {
     pub config: Config,
     generator: Arc<Generator>,
-    model: Arc<Ensemble>,
+    pub model: Arc<Ensemble>,
     pub learner: Learner,
     queue: Queue<Event>,
     pub now: f64,

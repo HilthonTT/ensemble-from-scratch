@@ -87,7 +87,18 @@ export type EggView = {
   opinions: [number, Shares][];
   outcome: number | null;
   saved: boolean;
+  scores: (number | null)[];
 };
+
+export type Reason = {
+  column: number;
+  name: string;
+  value: string;
+  usual: string | null;
+  effect: Shares;
+};
+
+export type Why = { usual: Shares; shares: Shares; reasons: Reason[] };
 
 export type Branch = {
   from: [number, number];
@@ -162,6 +173,10 @@ export const api = {
   tick: (days: number) => invoke<Snapshot>("tick", { days }),
   configure: (settings: Settings) => invoke<Snapshot>("configure", { settings }),
   egg: (id: number) => invoke<EggView | null>("egg", { id }),
+  why: (id: number) => invoke<Why | null>("why", { id }),
+  /** The guess for an egg if it had these scores. */
+  whatIf: (id: number, scores: (number | null)[]) =>
+    invoke<Shares | null>("what_if", { id, scores }),
   forest: () => invoke<Forest>("forest"),
   tree: (tree: number, path: boolean[], egg: number) =>
     invoke<Tree | null>("tree", { tree, path, egg }),

@@ -159,7 +159,7 @@ struct Question {
     egg: Option<f64>,
 }
 
-fn number(value: f64) -> String {
+pub fn number(value: f64) -> String {
     let text = format!("{value:.2}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }

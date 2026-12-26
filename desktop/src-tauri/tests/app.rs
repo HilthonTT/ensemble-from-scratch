@@ -10,6 +10,9 @@ fn answers_every_question_of_the_window() {
     app.start(&settings, 20.0); // also trains again, twice
     app.tick(5.0);
     assert!(app.egg(1).is_some() && app.egg(1_000_000).is_none());
+    assert!(app.why(1).is_some() && app.why(1_000_000).is_none());
+    let without_changes = app.what_if(1, &[]).unwrap();
+    assert_ne!(app.what_if(1, &[Some(1.0); 16]).unwrap(), without_changes);
     app.configure(&Settings {
         nests: 0,
         ..settings.clone()

@@ -36,6 +36,8 @@ pub struct Score {
 pub struct World {
     pub columns: Vec<String>,
     pub hatched: Vec<Row>,
+    /// The average of every column over the hatched eggs.
+    pub averages: Vec<f64>,
     pub train: Vec<Row>,
     pub test: Vec<Row>,
     /// Learned from the training eggs only.
@@ -103,6 +105,7 @@ impl World {
             forest,
             judge: Arc::new(judge),
             model: Arc::new(model),
+            averages: data::averages(&hatched),
             hatched,
             train,
             test,
