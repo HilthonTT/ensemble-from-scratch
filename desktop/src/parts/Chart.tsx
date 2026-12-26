@@ -113,7 +113,13 @@ export function LineChart(props: {
             </g>
           ))}
           {ticks(props.x[0], props.x[1], width / 90).map((x) => (
-            <text key={x} x={across(x)} y={height - 20} textAnchor="middle">
+            // The last one moves over if it would not fit.
+            <text
+              key={x}
+              x={Math.min(across(x), width - 4 * String(x).length)}
+              y={height - 20}
+              textAnchor="middle"
+            >
               {x}
             </text>
           ))}
