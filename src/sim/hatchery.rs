@@ -164,8 +164,8 @@ pub struct Egg {
     pub rounds: usize,
     /// The model's shares over time. The first is from the traits alone.
     pub opinions: Vec<(f64, Shares)>,
-    /// What the learner thinks now.
-    pub learner: Shares,
+    /// What the learner thought at the same times.
+    pub learner: Vec<Shares>,
     pub nest: Option<usize>,
     pub warm: f64,
     /// Decides if care works, drawn on arrival so every policy meets the same eggs.
@@ -176,6 +176,10 @@ pub struct Egg {
 impl Egg {
     pub fn shares(&self) -> &Shares {
         &self.opinions[self.opinions.len() - 1].1
+    }
+
+    pub fn learner_shares(&self) -> &Shares {
+        &self.learner[self.learner.len() - 1]
     }
 
     /// How far it is, from 0 on arrival to 1 when it hatches.
@@ -355,7 +359,7 @@ impl Simulation {
                 fate,
                 rounds: 0,
                 opinions: Vec::new(),
-                learner: Shares::default(),
+                learner: Vec::new(),
                 nest: None,
                 warm: 0.0,
                 luck: self.egg_rng.unit(),
@@ -374,7 +378,7 @@ impl Simulation {
         let egg = self.eggs.get_mut(&id).expect("only judges eggs in here");
         // Other policies do not look at the model, but the screen does.
         egg.opinions.push((self.now, self.model.shares(&egg.known)));
-        egg.learner = self.learner.shares(&egg.known);
+        egg.learner.push(self.learner.shares(&egg.known));
     }
 
     /// Gives waiting eggs to keepers who have nothing to do.
@@ -432,7 +436,7 @@ impl Simulation {
         let saved = egg.fate == FRAIL && egg.luck < chance;
         let outcome = if saved { THRIVING } else { egg.fate };
 
-        let guesses = [&egg.learner, egg.shares()];
+        let guesses = [egg.learner_shares(), egg.shares()];
         let right = guesses.map(|shares| most_likely(shares) == egg.fate);
         self.totals.last_guesses.push(right);
         if egg.warm == 0.0 {
@@ -561,7 +565,7 @@ impl Simulation {
                 frail * effect(egg)
             }),
             Policy::Learner => best(&|egg| {
-                let frail = egg.learner[FRAIL];
+                let frail = egg.learner_shares()[FRAIL];
                 if frail < self.config.min_frail {
                     return 0.0;
                 }

@@ -179,16 +179,10 @@ impl Hatchery {
     pub fn snapshot(&self) -> Snapshot {
         let simulation = &self.simulation;
         let totals = &simulation.totals;
-        let by_learner = simulation.config.policy == Policy::Learner;
         let eggs = simulation.eggs.values().map(|egg| SmallEgg {
             id: egg.id,
             nest: egg.nest,
-            // The colors show what the one who chooses thinks.
-            shares: if by_learner {
-                egg.learner
-            } else {
-                *egg.shares()
-            },
+            shares: *self.shares(egg),
             progress: egg.progress(simulation.now),
             shell: egg.known[CHECKS] as usize,
         });
@@ -238,6 +232,19 @@ impl Hatchery {
         }
     }
 
+    fn by_learner(&self) -> bool {
+        self.simulation.config.policy == Policy::Learner
+    }
+
+    /// What the learner thinks if it hands out the nests, or else the model.
+    fn shares<'a>(&self, egg: &'a Egg) -> &'a Shares {
+        if self.by_learner() {
+            egg.learner_shares()
+        } else {
+            egg.shares()
+        }
+    }
+
     pub fn egg(&self, id: u32) -> Option<EggView> {
         if let Some(egg) = self.simulation.eggs.get(&id) {
             return Some(self.view(egg, None));
@@ -252,7 +259,7 @@ impl Hatchery {
         let days_left = egg.arrived + DAYS_TO_HATCH - self.simulation.now;
         EggView {
             id: egg.id,
-            shares: *egg.shares(),
+            shares: *self.shares(egg),
             shell: SHELL_PATTERNS[shell],
             shell_index: shell,
             known: egg.known[..CHECKS].iter().filter(|v| !v.is_nan()).count(),
@@ -260,8 +267,11 @@ impl Hatchery {
             nested: egg.nest.is_some(),
             warm: egg.warm,
             days_left: days_left.max(0.0),
-            opinions: (egg.opinions.iter())
-                .map(|(time, shares)| (time - egg.arrived, *shares))
+            opinions: (egg.opinions.iter().zip(&egg.learner))
+                .map(|((time, model), learner)| {
+                    let shares = if self.by_learner() { learner } else { model };
+                    (time - egg.arrived, *shares)
+                })
                 .collect(),
             outcome,
             saved: outcome.is_some_and(|outcome| outcome != egg.fate),
