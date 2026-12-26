@@ -1,10 +1,25 @@
-# ensemble-from-scratch
+# prediction-simulator
 
-A random forest and logistic regression in Rust, written from scratch with no dependencies. Together they predict whether a dragon egg will be `Thriving`, `Frail` or `Dormant`.
+Train models to make predictions, then simulate what happens when decisions depend on them.
 
-![Demo of the terminal app: trees grow split by split as rows of colored bars, while a chart shows the forest's accuracy rising to 81.5%. Then the last tree is shown as connected nodes, and test eggs are followed to the leaf that judges them](assets/demo.gif)
+The example is a dragon hatchery. A random forest and a logistic regression, written from scratch in Rust, predict whether an egg will be `Thriving`, `Frail` or `Dormant`. In the simulation, those predictions decide which eggs get one of the few warm nests.
 
-## Results
+![Demo of the desktop app: eggs change color as checks come in and get warm nests, the same eggs do worse when nests go to random eggs, a comparison shows the model saves 2.3 times as many, a forest of a hundred trees grows, and one tree shows how it splits the eggs](assets/desktop.gif)
+
+## Is the model worth it?
+
+With 10 warm nests, over 20 simulated hatcheries of 120 days that all get the same eggs:
+
+| Who gets the nests | Frail eggs saved, per 100 hatched | Coins gained a day |
+| --- | ---: | ---: |
+| Random eggs | 7.3 | -7.4 |
+| Oldest eggs first | 4.8 | -6.2 |
+| Model picks | **16.8** | **32.9** |
+| Perfect knowledge | 22.0 | 56.6 |
+
+This assumes that five warm days save 70% of frail eggs. The data says nothing about care, so that number is made up. You can change it in the app.
+
+## How good are the predictions?
 
 Average accuracy over 15 rounds of cross-validation, where every egg is predicted by models that have not seen it:
 
@@ -29,16 +44,33 @@ What both together get right on one test of 400 eggs, with every score known:
 
 ## Run it
 
-You need Rust 1.85 or newer.
+The desktop app is built with [Tauri](https://tauri.app). It needs Rust 1.97 or newer, [Node](https://nodejs.org) 22.12 or newer and the [Tauri packages](https://tauri.app/start/prerequisites/) for your system.
 
 ```sh
-cargo run               # print the results, save output/predictions.csv
+cd desktop
+npm install
+npm run tauri dev       # open the desktop app
+npm run tauri build     # make an installer
+```
+
+Everything else only needs Rust 1.85 or newer.
+
+```sh
+cargo run -- simulate   # compare the rules for handing out nests
 cargo run -- evaluate   # compare the models with cross-validation, takes a moment
+cargo run               # print the results, save output/predictions.csv
 cargo run -- watch      # open the terminal app (Linux or macOS, 80x24 or larger)
 cargo test              # run the tests
 ```
 
-The app has three views. Switch with `tab` or `1` to `3`, press `?` for all keys and `q` to quit.
+The desktop app has four screens, in light and dark. Switch with `1` to `4`.
+
+- **Hatchery** runs day by day. Eggs take the color of their likely outcome, paler when unsure. Choose who gets the warm nests, and the same eggs play again under that rule. Click an egg to follow it, and press `space` to pause.
+- **Compare** runs hundreds of hatcheries to see which rule works best.
+- **Forest** grows all 100 trees. Click one to see its questions, and the way of one egg.
+- **Accuracy** compares the models, their mistakes and what they look at.
+
+The terminal app has three views. Switch with `tab` or `1` to `3`, press `?` for all keys and `q` to quit.
 
 - **Map** shows the forest growing. Each bar is a group of eggs in the color of its most common outcome, greyer when mixed. Eggs that answer yes go to the bar below on the left, the rest to the right.
 - **Nodes** shows the tree as connected boxes: the question each node splits on, what each leaf predicts, the egg count, Gini impurity and mix of outcomes. Follow yes with `←` and no with `→`, and go back with `↑`.
@@ -46,12 +78,18 @@ The app has three views. Switch with `tab` or `1` to `3`, press `?` for all keys
 
 ## How it works
 
+[docs/algorithms.md](docs/algorithms.md) explains every algorithm in detail. In short:
+
 1. Each of the 100 trees gets its own random sample of the eggs.
 2. At each split, it tries 5 random features and keeps the question that leaves the least mixed groups (lowest Gini impurity).
 3. It stops at 8 levels of questions, or when no split helps.
 4. Every tree gives the class shares of the leaf an egg lands in, and the forest averages them.
 5. A logistic regression, also written from scratch, adds up weighted scores. It has an equal say with the forest.
 6. Most incubating eggs still miss their later scores, so there is a pair of models for the first 4, 8, 12 and 16 scores. The final predictions learn from all 1,600 hatched eggs.
+
+The models and the simulation have no dependencies. Only the desktop app uses libraries: [Tauri](https://github.com/tauri-apps/tauri), [React](https://github.com/facebook/react), [Lucide](https://github.com/lucide-icons/lucide) icons and the [Figtree](https://github.com/erikdkennedy/figtree) font.
+
+Ideas came from [dtreeviz](https://github.com/parrt/dtreeviz) (the tree view), [rfvis](https://github.com/birnbaum/rfvis) (the forest view), [forester](https://github.com/mbillingr/forester) (the decision map), [FxMath Rust ML](https://github.com/FxMathSolution/FxMath_Rust_ML) (out-of-bag accuracy and nearest neighbors), [APLUS ML](https://github.com/som-shahlab/aplus) (judging a model by its decisions), [Fish-Hatchery](https://github.com/lizziewilliams09/Fish-Hatchery) (keepers, supplies and vendors) and [sim](https://github.com/ndebuhr/sim) (events). The look of the app was inspired by [Handy](https://github.com/cjpais/Handy), [GitButler](https://github.com/gitbutlerapp/gitbutler), [screenpipe](https://github.com/screenpipe/screenpipe) and [Jan](https://github.com/janhq/jan). No code was copied.
 
 ## Data
 
