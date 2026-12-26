@@ -15,9 +15,12 @@ With 10 warm nests, over 20 simulated hatcheries of 120 days that all get the sa
 | Random eggs | 7.3 | -7.4 |
 | Oldest eggs first | 4.8 | -6.2 |
 | Model picks | **16.8** | **32.9** |
+| Learner picks | 13.6 | 22.5 |
 | Perfect knowledge | 22.0 | 56.6 |
 
 This assumes that five warm days save 70% of frail eggs. The data says nothing about care, so that number is made up. You can change it in the app.
+
+The learner is a small neural network, also written from scratch. It starts knowing nothing and learns from every egg that hatches. The model beats it as long as the world stays the same. When scores slowly change and nobody trains the model again, the learner saves about three times as many eggs.
 
 ## How good are the predictions?
 
@@ -58,6 +61,7 @@ Everything else only needs Rust 1.85 or newer.
 ```sh
 cargo run -- simulate   # compare the rules for handing out nests
 cargo run -- evaluate   # compare the models with cross-validation, takes a moment
+cargo run --release --example learner   # see how the learner gets better
 cargo run               # print the results, save output/predictions.csv
 cargo run -- watch      # open the terminal app (Linux or macOS, 80x24 or larger)
 cargo test              # run the tests
@@ -65,7 +69,7 @@ cargo test              # run the tests
 
 The desktop app has four screens, in light and dark. Switch with `1` to `4`.
 
-- **Hatchery** runs day by day. Eggs take the color of their likely outcome, paler when unsure. Choose who gets the warm nests, and the same eggs play again under that rule. Click an egg to follow it, and press `space` to pause.
+- **Hatchery** runs day by day. Eggs take the color of their likely outcome, paler when unsure. Choose who gets the warm nests, and the same eggs play again under that rule. Click an egg to follow it, and press `space` to pause. A chart shows how the learner gets better.
 - **Compare** runs hundreds of hatcheries to see which rule works best.
 - **Forest** grows all 100 trees. Click one to see its questions, and the way of one egg.
 - **Accuracy** compares the models, their mistakes and what they look at.

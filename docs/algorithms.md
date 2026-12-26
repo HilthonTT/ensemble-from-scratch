@@ -7,6 +7,7 @@ Everything here is written from scratch in `src/`, without dependencies. Each se
 - [Random forest](#random-forest)
 - [Logistic regression](#logistic-regression)
 - [Nearest neighbors](#nearest-neighbors)
+- [Neural network](#neural-network)
 - [Missing scores and the ensemble](#missing-scores-and-the-ensemble)
 - [Measuring the models](#measuring-the-models)
 - [Making up new eggs](#making-up-new-eggs)
@@ -133,6 +134,37 @@ Missing scores are left out of the sum. Finding the 25 closest does not need a f
 
 It is the weakest of the three real models here. All columns count equally, so noise such as `Tail Coil` disturbs the distance as much as a useful score helps it. It serves as a comparison, and is not part of the final prediction.
 
+## Neural network
+
+`src/network.rs`
+
+The other models are trained once, on eggs that hatched before. The learner starts knowing nothing, and learns from each egg the moment it hatches (**online learning**).
+
+**Inputs.** The same 27 columns as the logistic regression, plus one for each of the 16 scores that says if it is known. A missing score becomes 0, which is the average after scaling. There is no training set to measure averages and spreads on, so both are updated with every egg (**Welford's method**).
+
+**Guess.** Each of the 24 hidden neurons adds up its inputs and bends the total: $h_j = \tanh(\sum_i w_{ji} x_i + b_j)$. The three classes add up the hidden neurons the same way, and softmax turns the totals into shares. The bend lets the network learn shapes that a straight line cannot.
+
+**Learn.** With $p_c$ the share of class $c$, and $y_c$ 1 for the real outcome and 0 for the others:
+
+$$e_c = p_c - y_c \qquad e_j = (1 - h_j^2) \sum_c e_c\, v_{cj}$$
+
+Here $v_{cj}$ is the weight from neuron $j$ to class $c$. So a hidden neuron gets its part of the blame through its weights (**backpropagation**). Every weight then moves by $-0.02$ times the error times its input. A test moves one weight a tiny bit and checks that the loss changes as much as this predicts.
+
+**Memory.** One small step per egg is slow. The learner keeps the last 300 eggs, and reviews 16 random ones after each new egg (**experience replay**). In every lesson it hides the later scores at random, as most nests are given out before all checks are done.
+
+`cargo run --release --example learner` runs 20 hatcheries for 420 days with each rule:
+
+| | Stable scores | Scores rise by 1 in 100 days |
+| --- | ---: | ---: |
+| Learner right, first 100 eggs | 59.8% | 60.4% |
+| Learner right, eggs 2,000 to 2,100 | 74.1% | 69.5% |
+| Model right, eggs 2,000 to 2,100 | 78.8% | 45.8% |
+| Eggs saved by random picks | 176 | 176 |
+| Eggs saved by the model | **403** | 118 |
+| Eggs saved by the learner | 366 | **341** |
+
+The model is not trained again here, though the app can do that.
+
 ## Missing scores and the ensemble
 
 `src/ensemble.rs`
@@ -229,6 +261,7 @@ with $e = 0.7$ and $W = 5$ by default. After $W$ days the egg makes room for ano
 | Random eggs | any egg |
 | Oldest eggs first | the egg closest to hatching |
 | Model picks | the highest $P(\text{Frail}) \cdot \min(1, d / W)$, if $P(\text{Frail})$ is at least 40% |
+| Learner picks | the same, with the shares of the [neural network](#neural-network) |
 | Perfect knowledge | the same, but it knows which eggs are frail |
 
 Here $d$ is the number of warm days the egg can still get. The model has to choose between acting early on a guess, and waiting for more scores until it may be too late.
@@ -239,7 +272,7 @@ Here $d$ is the number of warm days the egg can still get. The model has to choo
 
 With **Train again every** on, the models train again on the newest eggs. With **Scores change over time** on, scores slowly move, so old eggs become a worse example.
 
-There is a trap here. A nest changes the outcome, so a frail egg that was saved would teach the model that its scores mean "thriving". The simulation therefore only learns from eggs that never had a nest. That is not perfect either: the model picks the frailest-looking eggs for the nests, so those are now rare among its examples.
+There is a trap here. A nest changes the outcome, so a frail egg that was saved would teach the model that its scores mean "thriving". The model and the learner therefore only learn from eggs that never had a nest. That is not perfect either: the model picks the frailest-looking eggs for the nests, so those are now rare among its examples. For the learner this matters a lot: when it also learned from warmed eggs, it saved 298 eggs instead of 366.
 
 ## Comparing the rules
 
@@ -258,6 +291,7 @@ Results of `cargo run -- simulate`, with 10 nests, 20 runs of 120 days:
 | Random eggs | 7.3 ± 0.4 | -7.4 ± 1.7 | 31% |
 | Oldest eggs first | 4.8 ± 0.4 | -6.2 ± 1.5 | 32% |
 | Model picks | **16.8 ± 0.5** | **32.9 ± 2.5** | 71% |
+| Learner picks | 13.6 ± 0.5 | 22.5 ± 2.3 | 64% |
 | Perfect knowledge | 22.0 ± 0.6 | 56.6 ± 2.5 | 100% |
 
 ![The Compare screen, with the frail eggs saved by each rule for 2 to 30 warm nests](images/compare.png)
