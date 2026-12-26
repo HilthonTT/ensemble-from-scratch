@@ -66,7 +66,8 @@ fn spread(values: &[f64]) -> f64 {
     (squares / (values.len() - 1) as f64).sqrt()
 }
 
-pub fn run(hatchery: &Hatchery, num_trees: usize, params: &Params) {
+/// Tells `progress` how many of the rounds are done.
+pub fn run(hatchery: &Hatchery, num_trees: usize, params: &Params, progress: fn(usize, usize)) {
     println!("{ROUNDS} rounds: {REPEATS} times {FOLDS}-fold cross-validation. Takes a moment.\n");
 
     let mut always = Scores::new("Always Thriving");
@@ -83,6 +84,7 @@ pub fn run(hatchery: &Hatchery, num_trees: usize, params: &Params) {
         rng.shuffle(&mut examples);
 
         for fold in 0..FOLDS {
+            progress(repeat * FOLDS + fold, ROUNDS);
             let (train, test) = fold_of(&rows, fold);
             let gaps = data::with_gaps(&test, &examples);
             let model = Ensemble::fit(&train, num_trees, params, &mut rng);
@@ -97,6 +99,8 @@ pub fn run(hatchery: &Hatchery, num_trees: usize, params: &Params) {
             }
         }
     }
+
+    progress(ROUNDS, ROUNDS);
 
     println!(
         "{:<27}{:>14}{:>18}",

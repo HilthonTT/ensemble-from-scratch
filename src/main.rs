@@ -1,48 +1,91 @@
+mod cli;
 mod simulate;
 mod tui;
+mod why;
 
-use data::CLASSES;
+use cli::Args;
+use data::{CLASSES, Hatchery};
 use decision_simulator::{data, ensemble, evaluate, forest, metrics, rng, tree};
 use ensemble::Ensemble;
 use forest::RandomForest;
 use rng::Rng;
-use std::{env, error::Error, fs};
+use std::{env, error::Error, fs, process::ExitCode};
 use tree::Params;
 
 const TREES: usize = 100;
+const PARAMS: Params = Params {
+    max_depth: 8,
+    min_leaf: 3,
+    max_features: 5,
+};
 
-fn main() -> Result<(), Box<dyn Error>> {
-    let command = env::args().nth(1).unwrap_or_default();
-    if !["", "watch", "evaluate", "simulate"].contains(&command.as_str()) {
-        return Err(
-            format!("unknown command '{command}', try 'watch', 'evaluate' or 'simulate'").into(),
-        );
+fn main() -> ExitCode {
+    cli::stop_quietly();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            eprintln!("Use 'help' to see what is possible.");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let mut args = Args::parse(env::args().skip(1))?;
+    if args.command == "help" {
+        println!("{}", cli::HELP);
+        return Ok(());
     }
 
-    let hatchery = data::load("data/dragons")?;
-    let params = Params {
-        max_depth: 8,
-        min_leaf: 3,
-        max_features: 5,
+    // Find mistakes before the slow work starts.
+    let folder = args.take("data").unwrap_or("data/dragons".to_owned());
+    let plan = match args.command.as_str() {
+        "simulate" => Some(simulate::plan(&mut args)?),
+        _ => None,
     };
-    if command == "evaluate" {
-        evaluate::run(&hatchery, TREES, &params);
-        return Ok(());
-    }
-    if command == "simulate" {
-        simulate::run(&hatchery, TREES, &params);
-        return Ok(());
-    }
+    args.done(if args.command == "why" { usize::MAX } else { 0 })?;
+    let hatchery = data::load(&folder).map_err(|error| {
+        format!("{error}\nStart it in the project folder, or point to the eggs with --data.")
+    })?;
 
-    let (train, test) = data::split(hatchery.hatched.clone(), &mut Rng::new(42));
+    match args.command.as_str() {
+        "why" => {
+            let (id, changes) = why::parse(&hatchery, &args.words)?;
+            why::run(&hatchery, &final_model(&hatchery), &id, &changes);
+            Ok(())
+        }
+        "simulate" => {
+            simulate::run(&hatchery, TREES, &PARAMS, plan.expect("made above"));
+            Ok(())
+        }
+        "evaluate" => {
+            evaluate::run(&hatchery, TREES, &PARAMS, cli::progress);
+            Ok(())
+        }
+        "watch" => {
+            let (train, test) = split(&hatchery);
+            let forest = RandomForest::fit(&train, TREES, &PARAMS, &mut Rng::new(7));
+            tui::watch(&forest, &hatchery.columns, &test)
+        }
+        _ => predict(&hatchery),
+    }
+}
+
+fn split(hatchery: &Hatchery) -> (Vec<data::Row>, Vec<data::Row>) {
+    data::split(hatchery.hatched.clone(), &mut Rng::new(42))
+}
+
+/// The real predictions do not need a test, so they learn from all hatched eggs.
+fn final_model(hatchery: &Hatchery) -> Ensemble {
+    Ensemble::fit(&hatchery.hatched, TREES, &PARAMS, &mut Rng::new(9))
+}
+
+fn predict(hatchery: &Hatchery) -> Result<(), Box<dyn Error>> {
+    let (train, test) = split(hatchery);
     let mut rng = Rng::new(7);
-    let forest = RandomForest::fit(&train, TREES, &params, &mut rng);
-
-    if command == "watch" {
-        return tui::watch(&forest, &hatchery.columns, &test);
-    }
-
-    let model = Ensemble::fit(&train, TREES, &params, &mut rng);
+    let forest = RandomForest::fit(&train, TREES, &PARAMS, &mut rng);
+    let model = Ensemble::fit(&train, TREES, &PARAMS, &mut rng);
     let predict = |features: &[f64]| model.predict(features);
     let test_with_gaps = data::with_gaps(&test, &hatchery.incubating);
 
@@ -85,8 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name:<20}{:>5.1} points", 100.0 * lost);
     }
 
-    // The test is done, so the real predictions can learn from all hatched eggs.
-    let model = Ensemble::fit(&hatchery.hatched, TREES, &params, &mut rng);
+    let model = final_model(hatchery);
 
     let mut csv = String::from("EggID,Prediction,SharePercent\n");
     for (id, features) in &hatchery.incubating {
@@ -98,8 +140,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all("output")?;
     fs::write("output/predictions.csv", csv)?;
     println!(
-        "\nSaved {} predictions to output/predictions.csv",
-        hatchery.incubating.len()
+        "\nSaved {} predictions to output/predictions.csv\nSee the reasons for one of them with: cargo run -- why {}",
+        hatchery.incubating.len(),
+        hatchery.incubating[0].0
     );
 
     Ok(())
