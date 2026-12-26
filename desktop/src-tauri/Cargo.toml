@@ -1,0 +1,16 @@
+[package]
+name = "prediction-simulator-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "desktop"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+prediction-simulator = { path = "../.." }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }

@@ -1,0 +1,28 @@
+use desktop::{App, hatchery::Settings};
+
+#[test]
+fn answers_every_question_of_the_window() {
+    let app = App::default();
+    let settings = Settings {
+        retrain_every: 10,
+        ..Settings::default()
+    };
+    app.start(&settings, 20.0); // also trains again, twice
+    app.tick(5.0);
+    assert!(app.egg(1).is_some() && app.egg(1_000_000).is_none());
+    app.configure(&Settings {
+        nests: 0,
+        ..settings.clone()
+    });
+    app.tick(1.0);
+
+    app.forest();
+    assert!(app.tree(0, &[], 0).is_some());
+    assert!(app.tree(99, &[true, false, true], 399).is_some());
+    assert!(app.tree(0, &[true; 50], 0).is_some());
+    assert!(app.tree(100, &[], 0).is_none() && app.tree(0, &[], 400).is_none());
+
+    app.models();
+    assert!(app.decision_map(4, 13).is_some() && app.decision_map(4, 99).is_none());
+    assert_eq!(app.compare(&settings, 2, 20).unwrap().len(), 30);
+}

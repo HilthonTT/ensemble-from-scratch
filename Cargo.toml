@@ -8,3 +8,8 @@ edition = "2024"
 opt-level = 3
 
 [dependencies]
+
+# The desktop app is a crate of its own, so this one stays free of dependencies.
+[workspace]
+members = ["desktop/src-tauri"]
+resolver = "3"

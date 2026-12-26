@@ -21,7 +21,7 @@ pub const CHECKS: usize = 16;
 pub const STAGES: [usize; 4] = [4, 8, 12, CHECKS];
 
 // Text values become their position in these lists.
-const SHELL_PATTERNS: [&str; 4] = ["Smooth", "Ridged", "Speckled", "Cracked"];
+pub const SHELL_PATTERNS: [&str; 4] = ["Smooth", "Ridged", "Speckled", "Cracked"];
 const NEST_BONDS: [&str; 4] = ["None", "Loose", "Close", "Imprinted"];
 const YOLK_GLOWS: [&str; 4] = ["Golden", "Teal", "Rose", "Pale"];
 
@@ -74,12 +74,7 @@ pub fn at_stage(features: &[f64], stage: usize) -> Vec<f64> {
     [&features[..stage], &features[CHECKS..]].concat()
 }
 
-/// Reads a CSV file into rows of cells. The first row is the header.
-fn read_csv(path: &str) -> Result<Vec<Vec<String>>, Box<dyn Error>> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    Ok(parse_csv(&text).map_err(|e| format!("{path}, {e}"))?)
-}
-
+/// Turns CSV text into rows of cells. The first row is the header.
 /// Skips blank lines. Every other line needs as many cells as the header.
 fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, String> {
     let mut rows: Vec<Vec<String>> = Vec::new();
@@ -137,10 +132,25 @@ fn encode(checks: &[String], traits: &[String]) -> Result<Vec<f64>, Box<dyn Erro
     Ok(features)
 }
 
+/// Reads the three files in this folder.
 pub fn load(dir: &str) -> Result<Hatchery, Box<dyn Error>> {
-    let hatched_csv = read_csv(&format!("{dir}/HatchedEggs.csv"))?;
-    let incubating_csv = read_csv(&format!("{dir}/IncubatingEggs.csv"))?;
-    let info_csv = read_csv(&format!("{dir}/EggInfo.csv"))?;
+    let read = |name: &str| {
+        let path = format!("{dir}/{name}.csv");
+        fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
+    };
+    parse(
+        &read("HatchedEggs")?,
+        &read("IncubatingEggs")?,
+        &read("EggInfo")?,
+    )
+}
+
+/// Builds the hatchery from the text of its three files.
+pub fn parse(hatched: &str, incubating: &str, info: &str) -> Result<Hatchery, Box<dyn Error>> {
+    let table = |name: &str, text: &str| parse_csv(text).map_err(|e| format!("{name}, {e}"));
+    let hatched_csv = table("HatchedEggs", hatched)?;
+    let incubating_csv = table("IncubatingEggs", incubating)?;
+    let info_csv = table("EggInfo", info)?;
 
     // look up an egg's trait by its ID.
     let traits: HashMap<&str, &[String]> = info_csv
