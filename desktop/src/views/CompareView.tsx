@@ -17,7 +17,7 @@ const LENGTHS = [
   { value: 80, name: "Precise" },
 ];
 const DAYS = 120;
-const RULES: Policy[] = ["perfect", "model", "random", "oldest"];
+const RULES: Policy[] = ["perfect", "model", "learner", "random", "oldest"];
 
 const MEASURES = {
   saved: { name: "Eggs saved", title: "Frail eggs saved, out of every 100 hatched" },
@@ -28,6 +28,7 @@ type Measure = keyof typeof MEASURES;
 /** The model stands out, the others stay grey. Outcome colors would mean something else. */
 const STYLES: Record<Policy, { color: string; dash?: string; width: number }> = {
   model: { color: "var(--accent-line)", width: 3.5 },
+  learner: { color: "var(--accent-line)", dash: "6 5", width: 2.5 },
   perfect: { color: "var(--text)", dash: "6 5", width: 2 },
   random: { color: "var(--faint)", width: 2 },
   oldest: { color: "var(--faint)", dash: "1.5 5", width: 2.5 },
@@ -52,7 +53,7 @@ export function CompareView({ active, settings }: { active: boolean; settings: S
 
   const run = async () => {
     setProgress(0);
-    setRuns(repeats * 30);
+    setRuns(repeats * 36);
     const answer = await api.compare(settings, repeats, DAYS);
     if (answer) {
       setRules(answer);

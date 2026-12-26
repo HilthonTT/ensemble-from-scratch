@@ -59,6 +59,7 @@ pub fn policy_name(policy: Policy) -> &'static str {
         Policy::Random => "random",
         Policy::Oldest => "oldest",
         Policy::Model => "model",
+        Policy::Learner => "learner",
         Policy::Perfect => "perfect",
     }
 }

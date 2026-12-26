@@ -2,6 +2,7 @@ use super::{generator::Generator, queue::Queue};
 use crate::{
     data::{CHECKS, CLASSES, Row, STAGES, Shares, most_likely},
     ensemble::Ensemble,
+    network::Learner,
     rng::Rng,
 };
 use std::{
@@ -36,16 +37,19 @@ pub enum Policy {
     Random,
     Oldest,
     Model,
+    /// A neural network that starts knowing nothing, and learns from every egg that hatches.
+    Learner,
     /// Knows the real outcome of every egg. Shows the most a model could do.
     Perfect,
 }
 
 impl Policy {
-    pub const ALL: [Policy; 5] = [
+    pub const ALL: [Policy; 6] = [
         Policy::Nobody,
         Policy::Random,
         Policy::Oldest,
         Policy::Model,
+        Policy::Learner,
         Policy::Perfect,
     ];
 
@@ -55,6 +59,7 @@ impl Policy {
             Policy::Random => "Random eggs",
             Policy::Oldest => "Oldest eggs first",
             Policy::Model => "Model picks",
+            Policy::Learner => "Learner picks",
             Policy::Perfect => "Perfect knowledge",
         }
     }
@@ -159,6 +164,8 @@ pub struct Egg {
     pub rounds: usize,
     /// The model's shares over time. The first is from the traits alone.
     pub opinions: Vec<(f64, Shares)>,
+    /// What the learner thinks now.
+    pub learner: Shares,
     pub nest: Option<usize>,
     pub warm: f64,
     /// Decides if care works, drawn on arrival so every policy meets the same eggs.
@@ -205,12 +212,15 @@ pub struct Totals {
     pub warmed_frail: usize,
     /// Per number of rounds done: how many predictions, and how many matched the egg's fate.
     pub judged: [(usize, usize); STAGES.len() + 1],
+    /// Per hatched egg: was the last guess of the learner right, and that of the model?
+    pub last_guesses: Vec<[bool; 2]>,
 }
 
 pub struct Simulation {
     pub config: Config,
     generator: Arc<Generator>,
     model: Arc<Ensemble>,
+    pub learner: Learner,
     queue: Queue<Event>,
     pub now: f64,
     pub eggs: BTreeMap<u32, Egg>,
@@ -247,6 +257,7 @@ impl Simulation {
         Simulation {
             generator,
             model,
+            learner: Learner::new(Rng::new(config.seed ^ 0x1EA2)),
             queue,
             now: 0.0,
             eggs: BTreeMap::new(),
@@ -344,6 +355,7 @@ impl Simulation {
                 fate,
                 rounds: 0,
                 opinions: Vec::new(),
+                learner: Shares::default(),
                 nest: None,
                 warm: 0.0,
                 luck: self.egg_rng.unit(),
@@ -362,6 +374,7 @@ impl Simulation {
         let egg = self.eggs.get_mut(&id).expect("only judges eggs in here");
         // Other policies do not look at the model, but the screen does.
         egg.opinions.push((self.now, self.model.shares(&egg.known)));
+        egg.learner = self.learner.shares(&egg.known);
     }
 
     /// Gives waiting eggs to keepers who have nothing to do.
@@ -418,6 +431,14 @@ impl Simulation {
         let chance = self.config.care_effect * self.warmth_effect(egg.warm);
         let saved = egg.fate == FRAIL && egg.luck < chance;
         let outcome = if saved { THRIVING } else { egg.fate };
+
+        let guesses = [&egg.learner, egg.shares()];
+        let right = guesses.map(|shares| most_likely(shares) == egg.fate);
+        self.totals.last_guesses.push(right);
+        if egg.warm == 0.0 {
+            // Care changes outcomes, so only eggs without it show what the scores mean.
+            self.learner.hatched(&egg.known, outcome);
+        }
 
         self.money += PRICES[outcome];
         self.totals.hatched[outcome] += 1;
@@ -539,6 +560,13 @@ impl Simulation {
                 }
                 frail * effect(egg)
             }),
+            Policy::Learner => best(&|egg| {
+                let frail = egg.learner[FRAIL];
+                if frail < self.config.min_frail {
+                    return 0.0;
+                }
+                frail * effect(egg)
+            }),
             Policy::Perfect => best(&|egg| {
                 let frail = if egg.fate == FRAIL { 1.0 } else { 0.0 };
                 frail * effect(egg)
@@ -584,9 +612,10 @@ mod tests {
         };
         assert!(sims.iter().all(|sim| fates(sim) == fates(&sims[0])));
 
-        let [nobody, random, _, chosen, perfect] = sims.map(|sim| sim.totals.saved);
+        let [nobody, random, _, chosen, learner, perfect] = sims.map(|sim| sim.totals.saved);
         assert_eq!(nobody, 0);
         assert!(random < chosen && chosen <= perfect);
+        assert!(random < learner && learner <= perfect);
     }
 
     #[test]
