@@ -495,7 +495,7 @@ function EggPanel(props: {
     ["Shell", egg.shell],
   ];
   return (
-    <section className={`${CARD} grid gap-5`}>
+    <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-5`}>
       <PanelTitle title={`Egg ${egg.id}`} onClose={props.onClose} />
       <div className="flex items-center gap-4">
         {hatched && !scores ? (
@@ -601,7 +601,7 @@ function SettingsPanel(props: {
   const { settings } = props;
   const set = (part: Partial<Settings>) => props.onChange({ ...settings, ...part });
   return (
-    <section className={`${CARD} grid gap-5`}>
+    <section className={`${CARD} grid grid-cols-[minmax(0,1fr)] gap-5`}>
       <PanelTitle title="Settings" onClose={props.onClose} />
       <Slider
         label="Warm nests"
