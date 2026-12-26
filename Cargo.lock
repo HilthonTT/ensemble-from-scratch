@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "ensemble-from-scratch"
+name = "prediction-simulator"
 version = "0.1.0"
