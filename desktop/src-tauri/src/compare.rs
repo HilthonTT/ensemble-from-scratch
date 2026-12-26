@@ -38,9 +38,10 @@ pub struct Comparison(Mutex<Option<Running>>);
 
 impl Comparison {
     /// None if it was stopped. Starting a new one stops the old one.
-    pub fn run(
+    /// Asks for the world late, as that can take a moment and it should be possible to stop by then.
+    pub fn run<'a>(
         &self,
-        world: &World,
+        world: impl FnOnce() -> &'a World,
         settings: &Settings,
         repeats: usize,
         days: usize,
@@ -52,12 +53,15 @@ impl Comparison {
             days: days.clamp(20, 1000),
         };
         let progress = Arc::new(experiment::Progress::default());
-        self.stop();
-        *self.0.lock().unwrap() = Some(Running {
+        let new = Running {
             total: plan.runs(),
             progress: progress.clone(),
-        });
+        };
+        if let Some(old) = self.0.lock().unwrap().replace(new) {
+            old.progress.stop.store(true, Ordering::Relaxed);
+        }
 
+        let world = world();
         let outcomes = plan.run(&world.generator, &world.model, &progress)?;
         let pair = |estimate: Estimate| (estimate.average, estimate.margin);
         let rules = outcomes.into_iter().map(|outcome| Rule {

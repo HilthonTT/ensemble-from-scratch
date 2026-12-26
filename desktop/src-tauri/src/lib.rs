@@ -77,7 +77,8 @@ impl App {
     }
 
     pub fn compare(&self, settings: &Settings, repeats: usize, days: usize) -> Option<Vec<Rule>> {
-        self.comparison.run(self.world(), settings, repeats, days)
+        self.comparison
+            .run(|| self.world(), settings, repeats, days)
     }
 
     pub fn compare_progress(&self) -> Progress {

@@ -1,4 +1,4 @@
-use desktop::{App, hatchery::Settings};
+use desktop::{App, compare::Comparison, hatchery::Settings};
 
 #[test]
 fn answers_every_question_of_the_window() {
@@ -25,4 +25,15 @@ fn answers_every_question_of_the_window() {
     app.models();
     assert!(app.decision_map(4, 13).is_some() && app.decision_map(4, 99).is_none());
     assert_eq!(app.compare(&settings, 2, 20).unwrap().len(), 30);
+}
+
+#[test]
+fn a_comparison_can_stop_before_the_models_are_ready() {
+    let (app, comparison) = (App::default(), Comparison::default());
+    let world = || {
+        comparison.stop();
+        app.world()
+    };
+    let rules = comparison.run(world, &Settings::default(), 2, 20);
+    assert!(rules.is_none());
 }
