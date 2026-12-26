@@ -1,3 +1,4 @@
+mod simulate;
 mod tui;
 
 use data::CLASSES;
@@ -12,8 +13,10 @@ const TREES: usize = 100;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let command = env::args().nth(1).unwrap_or_default();
-    if !["", "watch", "evaluate"].contains(&command.as_str()) {
-        return Err(format!("unknown command '{command}', try 'watch' or 'evaluate'").into());
+    if !["", "watch", "evaluate", "simulate"].contains(&command.as_str()) {
+        return Err(
+            format!("unknown command '{command}', try 'watch', 'evaluate' or 'simulate'").into(),
+        );
     }
 
     let hatchery = data::load("data/dragons")?;
@@ -24,6 +27,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     if command == "evaluate" {
         evaluate::run(&hatchery, TREES, &params);
+        return Ok(());
+    }
+    if command == "simulate" {
+        simulate::run(&hatchery, TREES, &params);
         return Ok(());
     }
 

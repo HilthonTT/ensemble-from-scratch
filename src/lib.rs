@@ -1,4 +1,4 @@
-//! A random forest and logistic regression from scratch.
+//! A random forest and logistic regression from scratch, and a simulated hatchery to use them in.
 
 pub mod data;
 pub mod ensemble;
@@ -8,4 +8,5 @@ pub mod knn;
 pub mod logistic;
 pub mod metrics;
 pub mod rng;
+pub mod sim;
 pub mod tree;

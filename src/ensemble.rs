@@ -40,6 +40,13 @@ impl Ensemble {
         }
     }
 
+    /// Fills an egg's missing scores with the averages of the training eggs.
+    pub fn filled(&self, features: &[f64]) -> Vec<f64> {
+        let mut features = features.to_vec();
+        data::prepare(&mut features, &self.averages);
+        features
+    }
+
     /// What the forest and the logistic regression each say. Missing scores may be NaN.
     pub fn opinions(&self, features: &[f64]) -> [Shares; 2] {
         let mut features = features.to_vec();
