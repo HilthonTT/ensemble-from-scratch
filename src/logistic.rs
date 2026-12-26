@@ -102,7 +102,7 @@ impl LogisticRegression {
 }
 
 /// Turns shell pattern and yolk glow into yes/no columns, as their numbers have no order.
-fn expand(features: &[f64]) -> Vec<f64> {
+pub(crate) fn expand(features: &[f64]) -> Vec<f64> {
     let (scores, traits) = features.split_at(features.len() - TRAITS);
     let mut columns = [scores, &traits[1..4]].concat();
     for value in [traits[0], traits[4]] {
