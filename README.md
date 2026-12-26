@@ -4,7 +4,7 @@ Train models to make predictions, then simulate what happens when decisions depe
 
 The example is a dragon hatchery. A random forest and a logistic regression, written from scratch in Rust, predict whether an egg will be `Thriving`, `Frail` or `Dormant`. In the simulation, those predictions decide which eggs get one of the few warm nests.
 
-![Demo of the desktop app: eggs change color as checks come in and get warm nests, the same eggs do worse when nests go to random eggs, a comparison shows the model saves 2.3 times as many, a forest of a hundred trees grows, and one tree shows how it splits the eggs](assets/desktop.gif)
+![Demo of the desktop app: a model gives warm nests to the eggs that look frail, an open egg shows which scores led to its guess and how other scores would change it, a learner starts from nothing and gets better with every egg that hatches, a comparison shows the model saves 2.3 times as many eggs as picking at random, a forest of a hundred trees grows, and one tree shows how it splits the eggs](assets/desktop.gif)
 
 ## Is the model worth it?
 
