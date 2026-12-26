@@ -1,4 +1,4 @@
-# prediction-simulator
+# decision-simulator
 
 Train models to make predictions, then simulate what happens when decisions depend on them.
 

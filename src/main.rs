@@ -2,9 +2,9 @@ mod simulate;
 mod tui;
 
 use data::CLASSES;
+use decision_simulator::{data, ensemble, evaluate, forest, metrics, rng, tree};
 use ensemble::Ensemble;
 use forest::RandomForest;
-use prediction_simulator::{data, ensemble, evaluate, forest, metrics, rng, tree};
 use rng::Rng;
 use std::{env, error::Error, fs};
 use tree::Params;

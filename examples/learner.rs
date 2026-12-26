@@ -1,5 +1,5 @@
 //! Shows how the learner gets better: cargo run --release --example learner
-use prediction_simulator::{
+use decision_simulator::{
     data,
     ensemble::Ensemble,
     rng::Rng,

@@ -1,7 +1,7 @@
 //! How the models compare, and what they learned.
 
 use crate::world::{Score, World};
-use prediction_simulator::{
+use decision_simulator::{
     data::{self, CHECKS, STAGES, Shares},
     tree::Counts,
 };

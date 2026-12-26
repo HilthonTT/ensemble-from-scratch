@@ -1,6 +1,6 @@
 //! Compares ways to hand out warm nests, and prints how they did.
 
-use prediction_simulator::{
+use decision_simulator::{
     data::Hatchery,
     ensemble::Ensemble,
     rng::Rng,

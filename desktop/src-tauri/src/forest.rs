@@ -1,7 +1,7 @@
 //! The forest, and one tree from close by.
 
 use crate::world::World;
-use prediction_simulator::{
+use decision_simulator::{
     data::Row,
     tree::{Counts, Node, gini_impurity, majority},
 };

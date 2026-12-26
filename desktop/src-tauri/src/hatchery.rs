@@ -1,7 +1,7 @@
 //! The hatchery that runs on the first screen.
 
 use crate::world::{self, TREES, World};
-use prediction_simulator::{
+use decision_simulator::{
     data::{CHECKS, Row, SHELL_PATTERNS, Shares},
     ensemble::Ensemble,
     rng::Rng,

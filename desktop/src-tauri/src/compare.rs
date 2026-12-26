@@ -4,7 +4,7 @@ use crate::{
     hatchery::{Settings, policy_name},
     world::World,
 };
-use prediction_simulator::sim::experiment::{self, Estimate, Plan};
+use decision_simulator::sim::experiment::{self, Estimate, Plan};
 use serde::Serialize;
 use std::sync::{Arc, Mutex, atomic::Ordering};
 

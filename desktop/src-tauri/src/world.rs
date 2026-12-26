@@ -1,6 +1,6 @@
 //! Everything that is trained and measured once, when the app starts.
 
-use prediction_simulator::{
+use decision_simulator::{
     data::{self, CHECKS, CLASSES, Row, STAGES, Shares, most_likely},
     ensemble::Ensemble,
     forest::RandomForest,
