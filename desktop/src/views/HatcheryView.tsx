@@ -398,6 +398,33 @@ function Results({ snapshot, onSelect }: { snapshot: Snapshot; onSelect: (id: nu
           </div>
         )}
       </section>
+      {snapshot.learning.length > 1 && (
+        <section className={CARD}>
+          <h3 className={`mb-3 ${TITLE}`}>How the learner gets better</h3>
+          <LineChart
+            label="How often the learner and the model are right"
+            height={150}
+            x={[0, snapshot.learning.at(-1)![0]]}
+            y={[0.3, 1]}
+            floor
+            xName="Eggs hatched"
+            format={percent}
+            series={[
+              {
+                name: "Learner",
+                color: "var(--accent-line)",
+                points: snapshot.learning.map(([eggs, learner]) => [eggs, learner]),
+              },
+              {
+                name: "Model",
+                color: "var(--faint)",
+                dash: "5 5",
+                points: snapshot.learning.map(([eggs, , model]) => [eggs, model]),
+              },
+            ]}
+          />
+        </section>
+      )}
       <section className={CARD}>
         <h3 className={`mb-3 ${TITLE}`}>
           Coins <span className="font-normal text-faint">{whole(snapshot.money)}</span>

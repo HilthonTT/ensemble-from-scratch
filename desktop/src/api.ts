@@ -71,6 +71,7 @@ export type Snapshot = {
   judged: [number, number][];
   newest: { id: number; outcome: number; saved: boolean }[];
   coins: [number, number][];
+  learning: [eggs: number, learner: number, model: number][];
 };
 
 export type EggView = {
