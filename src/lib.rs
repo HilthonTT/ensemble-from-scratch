@@ -3,6 +3,7 @@
 pub mod data;
 pub mod ensemble;
 pub mod evaluate;
+pub mod explain;
 pub mod forest;
 pub mod knn;
 pub mod logistic;
