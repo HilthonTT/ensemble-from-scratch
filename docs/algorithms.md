@@ -65,7 +65,7 @@ Updating counts instead of recounting makes one column cost $O(n \log n)$ for th
 
 A node becomes a leaf when it is 8 levels deep, when no question lowers the impurity, or when every question would leave fewer than 3 eggs on a side. Without limits a tree learns every training egg by heart, including the noise.
 
-![One tree in the app: each question splits the eggs, and the orange line is the way of one egg](images/tree.png)
+![One tree in the app: each question splits the eggs, and the blue line is the way of one egg](images/tree.png)
 
 ## Random forest
 
